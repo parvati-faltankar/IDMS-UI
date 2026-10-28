@@ -15,15 +15,21 @@ import {
   Truck,
 } from 'lucide-react';
 import type { ReactNode, RefObject, UIEvent } from 'react';
+import { confirmPartsNavigation } from '../../pages/parts-purchase-requisition-1/partsNavigationGuard';
+import { confirmPartsPurchaseOrderNavigation } from '../../pages/part-purchase-order/partsPurchaseOrderNavigationGuard';
 
 export type ActiveLeaf =
   | 'approval-studio'
   | 'ui-studio'
   | 'purchase-requisition'
+  | 'part-purchase-requisition-1'
+  | 'part-purchase-order'
   | 'purchase-order'
   | 'purchase-receipt'
   | 'purchase-invoice'
   | 'job-card'
+  | 'appointment'
+  | 'vehicle-inspection'
   | 'sale-order'
   | 'sale-order-v2'
   | 'sale-allocation-requisition'
@@ -38,6 +44,8 @@ export interface SidebarProps {
   onPurchaseReceiptClick?: () => void;
   onPurchaseInvoiceClick?: () => void;
   onJobCardClick?: () => void;
+  onAppointmentClick?: () => void;
+  onVehicleInspectionClick?: () => void;
   onSaleOrderClick?: () => void;
   onSaleOrderV2Click?: () => void;
   onSaleAllocationRequisitionClick?: () => void;
@@ -185,6 +193,31 @@ export const menuStructure: Level1Item[] = [
       },
     ],
   },
+  ...(import.meta.env.DEV
+    ? [{
+        label: 'Spare Parts',
+        icon: PackageCheck,
+        level2: [
+          {
+            label: 'Procurement',
+            level3: [
+              {
+                key: 'part-purchase-requisition-1',
+                label: 'Part Purchase Requisition',
+                icon: ClipboardList,
+                route: '/part-purchase-requisition-1',
+              },
+              {
+                key: 'part-purchase-order',
+                label: 'Part Purchase Order',
+                icon: ShoppingCart,
+                route: '/part-purchase-order',
+              },
+            ],
+          },
+        ],
+      }]
+    : []),
   {
     label: 'Procurement',
     icon: ClipboardList,
@@ -273,6 +306,11 @@ export const menuStructure: Level1Item[] = [
             icon: CalendarDays,
           },
           {
+            key: 'vehicle-inspection',
+            label: 'Vehicle Inspection',
+            icon: ClipboardList,
+          },
+          {
             key: 'service-estimate',
             label: 'Service Estimate',
             icon: FilePlus2,
@@ -309,6 +347,7 @@ export const menuStructure: Level1Item[] = [
 ];
 
 export function navigateToHash(hash: string) {
+  if (!confirmPartsNavigation() || !confirmPartsPurchaseOrderNavigation()) return;
   window.location.assign(`${window.location.pathname}${window.location.search}${hash}`);
 }
 

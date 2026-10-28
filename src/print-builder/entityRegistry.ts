@@ -20,11 +20,16 @@ import {
 } from '../pages/sale-allocation-requisition/saleAllocationRequisitionData';
 import { extendedSaleInvoiceDocuments, type SaleInvoiceDocument } from '../pages/sale-invoice/saleInvoiceData';
 import { extendedSaleOrderDocuments, type SaleOrderDocument } from '../pages/sale-order/saleOrderData';
+import {
+  extendedVehicleInspectionDocuments,
+  type VehicleInspectionDocument,
+} from '../pages/vehicle-inspection/vehicleInspectionCatalogueData';
 import type { PrintEntityRegistryItem, PrintFieldGroup, PrintFieldToken, PrintTableCollection, PrintEntityType } from './types';
 
 type RegistryDocument =
   | PurchaseRequisitionDocument
   | JobCardDocument
+  | VehicleInspectionDocument
   | PurchaseOrderDocument
   | PurchaseReceiptDocument
   | PurchaseInvoiceDocument
@@ -153,6 +158,7 @@ function buildItem<TDocument extends RegistryDocument>(
 export const printEntityRegistry = [
   buildItem('purchase-requisition', 'Purchase Requisition', '#/purchase-requisition', extendedPurchaseRequisitionDocuments),
   buildItem('job-card', 'Job Card', '#/job-card', extendedJobCardDocuments),
+  buildItem('vehicle-inspection', 'Vehicle Inspection', '#/vehicle-inspection', extendedVehicleInspectionDocuments),
   buildItem('purchase-order', 'Purchase Order', '#/purchase-order', extendedPurchaseOrderDocuments),
   buildItem('purchase-receipt', 'Purchase Receipt', '#/purchase-receipt', extendedPurchaseReceiptDocuments),
   buildItem('purchase-invoice', 'Purchase Invoice', '#/purchase-invoice', extendedPurchaseInvoiceDocuments),

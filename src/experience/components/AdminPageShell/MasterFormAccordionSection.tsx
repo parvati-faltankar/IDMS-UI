@@ -1,10 +1,12 @@
-import { ChevronDown } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, Circle } from 'lucide-react';
 import React from 'react';
+import { cn } from '../../../utils/classNames';
 
 export type MasterFormAccordionSectionState = 'default' | 'complete' | 'error' | 'partial';
 
 type MasterFormAccordionSectionProps = {
   title: string;
+  titlePrefix?: React.ReactNode;
   description?: string;
   summary?: React.ReactNode;
   actions?: React.ReactNode;
@@ -14,19 +16,20 @@ type MasterFormAccordionSectionProps = {
   onToggle?: (open: boolean) => void;
   state?: MasterFormAccordionSectionState;
   stateLabel?: string;
-  statePresentation?: 'dot' | 'label';
+  statePresentation?: 'dot' | 'label' | 'icon';
   hideAccentBorder?: boolean;
 };
 
-function getAccentColor(state: MasterFormAccordionSectionState) {
-  if (state === 'complete') return '#16a34a';
-  if (state === 'error') return '#dc2626';
-  if (state === 'partial') return '#d97706';
-  return 'var(--color-primary)';
-}
+const STATE_ACCENT_CLASS: Record<MasterFormAccordionSectionState, string> = {
+  default: 'master-form-accordion-section--state-default',
+  complete: 'master-form-accordion-section--state-complete',
+  error: 'master-form-accordion-section--state-error',
+  partial: 'master-form-accordion-section--state-partial',
+};
 
 export function MasterFormAccordionSection({
   title,
+  titlePrefix,
   description,
   summary,
   actions,
@@ -42,10 +45,7 @@ export function MasterFormAccordionSection({
   const isControlled = typeof open === 'boolean';
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
   const isOpen = isControlled ? open : internalOpen;
-  const accentColor = getAccentColor(state);
-  const accentBorder = hideAccentBorder
-    ? '0 solid transparent'
-    : `3px solid ${isOpen ? accentColor : 'transparent'}`;
+  const isCompact = statePresentation === 'icon';
 
   const handleToggle = () => {
     const next = !isOpen;
@@ -57,76 +57,61 @@ export function MasterFormAccordionSection({
 
   return (
     <section
-      style={{
-        border: '1px solid var(--color-border)',
-        borderRadius: '12px',
-        overflow: 'hidden',
-        background: 'var(--color-surface)',
-        marginBottom: '16px',
-        boxShadow: isOpen ? '0 8px 24px rgba(15, 23, 42, 0.05)' : 'none',
-      }}
+      className={cn(
+        'master-form-accordion-section',
+        STATE_ACCENT_CLASS[state],
+        isCompact && 'master-form-accordion-section--no-margin',
+        isOpen && 'master-form-accordion-section--open'
+      )}
     >
       <div
-        style={{
-          borderLeft: accentBorder,
-          background: 'var(--color-surface)',
-        }}
+        className={cn(
+          'master-form-accordion-section__accent',
+          hideAccentBorder && 'master-form-accordion-section__accent--flat',
+          !hideAccentBorder && isOpen && 'master-form-accordion-section__accent--open'
+        )}
       >
         <button
           type="button"
           onClick={handleToggle}
           aria-expanded={isOpen}
-          className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-primary)]"
-          style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: '16px',
-            padding: 'var(--master-form-accordion-section-header-padding, 16px 20px)',
-            border: 'none',
-            borderBottom: isOpen
-              ? 'var(--master-form-accordion-section-header-border-bottom, none)'
-              : 'none',
-            background: 'transparent',
-            cursor: 'pointer',
-            textAlign: 'left',
-          }}
+          className={cn(
+            'master-form-accordion-section__header',
+            isOpen && 'master-form-accordion-section__header--open',
+            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-primary)]'
+          )}
         >
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                minWidth: 0,
-              }}
-            >
+          <div className="master-form-accordion-section__body-wrap">
+            <div className="master-form-accordion-section__title-row">
+              {titlePrefix}
+              {statePresentation === 'icon' && (
+                <span
+                  aria-hidden={stateLabel ? undefined : true}
+                  aria-label={stateLabel}
+                  role={stateLabel ? 'img' : undefined}
+                  title={stateLabel}
+                  className={cn(
+                    'master-form-accordion-section__state-icon',
+                    state === 'complete' && 'master-form-accordion-section__state-icon--complete'
+                  )}
+                >
+                  {state === 'complete' ? (
+                    <CheckCircle2 size={16} fill="#16a34a" color="var(--color-surface)" />
+                  ) : (
+                    <Circle size={16} />
+                  )}
+                </span>
+              )}
               <h2
-                style={{
-                  margin: 0,
-                  fontSize: '15px',
-                  fontWeight: 700,
-                  lineHeight: 1.35,
-                  color: 'var(--color-text)',
-                }}
+                className={cn(
+                  'master-form-accordion-section__title',
+                  isCompact && 'master-form-accordion-section__title--compact'
+                )}
               >
                 {title}
               </h2>
               {state !== 'default' && statePresentation === 'label' && (
-                <span
-                  title={stateLabel}
-                  style={{
-                    border: `1px solid ${accentColor}`,
-                    borderRadius: '999px',
-                    color: accentColor,
-                    flexShrink: 0,
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    lineHeight: '16px',
-                    padding: '2px 8px',
-                  }}
-                >
+                <span title={stateLabel} className="master-form-accordion-section__state-label">
                   {stateLabel ?? state}
                 </span>
               )}
@@ -136,78 +121,45 @@ export function MasterFormAccordionSection({
                   aria-label={stateLabel}
                   role={stateLabel ? 'img' : undefined}
                   title={stateLabel}
-                  style={{
-                    width: '8px',
-                    height: '8px',
-                    borderRadius: '999px',
-                    background: accentColor,
-                    flexShrink: 0,
-                  }}
+                  className="master-form-accordion-section__state-dot"
                 />
               )}
+              {isCompact && !isOpen && summary && (
+                <div className="master-form-accordion-section__summary-inline">{summary}</div>
+              )}
             </div>
-            {description && (
-              <p
-                style={{
-                  margin: '4px 0 0',
-                  fontSize: '12px',
-                  lineHeight: 1.45,
-                  color: 'var(--color-text-muted)',
-                }}
-              >
-                {description}
-              </p>
-            )}
-            {!isOpen && summary && (
-              <div style={{ marginTop: '8px', minWidth: 0 }}>
-                {summary}
-              </div>
+            {description && <p className="master-form-accordion-section__description">{description}</p>}
+            {!isCompact && !isOpen && summary && (
+              <div className="master-form-accordion-section__summary">{summary}</div>
             )}
           </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              flexShrink: 0,
-            }}
-          >
+          <div className="master-form-accordion-section__actions-wrap">
             {actions}
-            <span
-              aria-hidden="true"
-              style={{
-                width: '28px',
-                height: '28px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '999px',
-                background: 'var(--color-surface-subtle)',
-                color: 'var(--color-text-muted)',
-              }}
-            >
-              <ChevronDown
-                size={16}
-                style={{
-                  transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: 'transform 0.15s ease',
-                }}
-              />
-            </span>
+            {isCompact ? (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'master-form-accordion-section__chevron-plain',
+                  isOpen && 'master-form-accordion-section__chevron-plain--open'
+                )}
+              >
+                <ChevronRight size={18} />
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'master-form-accordion-section__chevron-badge',
+                  isOpen && 'master-form-accordion-section__chevron-badge--open'
+                )}
+              >
+                <ChevronDown size={16} />
+              </span>
+            )}
           </div>
         </button>
       </div>
-      {isOpen && (
-        <div
-          style={{
-            padding:
-              'var(--master-form-accordion-section-body-padding-top, 0) var(--master-form-accordion-section-body-padding-x, 20px) 20px',
-            background: 'var(--color-surface)',
-          }}
-        >
-          {children}
-        </div>
-      )}
+      {isOpen && <div className="master-form-accordion-section__body">{children}</div>}
     </section>
   );
 }

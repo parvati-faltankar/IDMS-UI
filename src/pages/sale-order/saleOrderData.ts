@@ -76,6 +76,11 @@ export interface SaleOrderDocument {
   shippingInstructions: string;
   totalAmount: string;
   lines: SaleOrderLineDocument[];
+  cancellation?: {
+    reason: string;
+    remarks: string;
+    cancelledAt: string;
+  };
 }
 
 export const saleOrderDocuments: SaleOrderDocument[] = [

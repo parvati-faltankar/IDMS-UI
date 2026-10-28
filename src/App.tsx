@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { emptyCatalogueFilters } from './utils/catalogueFilters';
 import { AppRoutes } from './routes/AppRoutes';
 import ViewportSimulator, { isViewportSimulatorFrame } from './components/dev/ViewportSimulator';
+import { confirmPartsNavigation } from './pages/parts-purchase-requisition-1/partsNavigationGuard';
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   constructor(props: { children: ReactNode }) {
@@ -41,6 +42,8 @@ function App() {
   const navigate = useNavigate();
   const [requisitionCatalogueFilters, setRequisitionCatalogueFilters] = useState(emptyCatalogueFilters);
   const [jobCardCatalogueFilters, setJobCardCatalogueFilters] = useState(emptyCatalogueFilters);
+  const [appointmentCatalogueFilters, setAppointmentCatalogueFilters] = useState(emptyCatalogueFilters);
+  const [vehicleInspectionCatalogueFilters, setVehicleInspectionCatalogueFilters] = useState(emptyCatalogueFilters);
   const [purchaseOrderCatalogueFilters, setPurchaseOrderCatalogueFilters] = useState(emptyCatalogueFilters);
   const [purchaseReceiptCatalogueFilters, setPurchaseReceiptCatalogueFilters] = useState(emptyCatalogueFilters);
   const [purchaseInvoiceCatalogueFilters, setPurchaseInvoiceCatalogueFilters] = useState(emptyCatalogueFilters);
@@ -52,7 +55,7 @@ function App() {
     const search = params.toString();
     const targetPath = search ? `${nextPath}?${search}` : nextPath;
 
-    if (`${location.pathname}${location.search}` !== targetPath) {
+    if (`${location.pathname}${location.search}` !== targetPath && confirmPartsNavigation()) {
       navigate(targetPath);
     }
   };
@@ -65,12 +68,16 @@ function App() {
           isLayoutConfigurationMode={routeQuery.get('config') === 'form-layout'}
           locationSearch={location.search}
           navigateTo={navigateTo}
+          appointmentCatalogueFilters={appointmentCatalogueFilters}
+          vehicleInspectionCatalogueFilters={vehicleInspectionCatalogueFilters}
           jobCardCatalogueFilters={jobCardCatalogueFilters}
           purchaseInvoiceCatalogueFilters={purchaseInvoiceCatalogueFilters}
           purchaseOrderCatalogueFilters={purchaseOrderCatalogueFilters}
           purchaseReceiptCatalogueFilters={purchaseReceiptCatalogueFilters}
           requisitionCatalogueFilters={requisitionCatalogueFilters}
           routeQuery={routeQuery}
+          setAppointmentCatalogueFilters={setAppointmentCatalogueFilters}
+          setVehicleInspectionCatalogueFilters={setVehicleInspectionCatalogueFilters}
           setJobCardCatalogueFilters={setJobCardCatalogueFilters}
           setPurchaseInvoiceCatalogueFilters={setPurchaseInvoiceCatalogueFilters}
           setPurchaseOrderCatalogueFilters={setPurchaseOrderCatalogueFilters}

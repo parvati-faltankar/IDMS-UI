@@ -71,7 +71,11 @@ const canonicalMenuItemKeys = new Set(
 export const defaultMenuItemRouteByKey: Record<string, string> = {
   'approval-studio': paths.approvalStudioList,
   'purchase-requisition': paths.purchaseRequisitionList,
+  'part-purchase-requisition-1': paths.partsPurchaseRequisitionList,
+  'part-purchase-order': paths.partsPurchaseOrderList,
   'job-card': paths.jobCardList,
+  appointment: paths.appointmentList,
+  'vehicle-inspection': paths.vehicleInspectionList,
   'purchase-order': paths.purchaseOrderList,
   'purchase-receipt': paths.purchaseReceiptList,
   'purchase-invoice': paths.purchaseInvoiceList,
@@ -156,14 +160,27 @@ function mergeCanonicalItems(existingLevel2: MenuLevelData, canonicalLevel2: Men
   const existingItemsByKey = new Map(existingLevel2.items.map((item) => [item.key, item]));
   const mergedItems: MenuItemData[] = [...existingLevel2.items];
 
-  canonicalLevel2.items.forEach((canonicalItem) => {
+  canonicalLevel2.items.forEach((canonicalItem, canonicalIndex) => {
     const existingItem = existingItemsByKey.get(canonicalItem.key);
     if (!existingItem) {
-      mergedItems.push({
+      // Drop a newly introduced module in beside its canonical neighbours rather than
+      // at the very bottom, so a saved menu still reflects the intended grouping.
+      // Existing items keep their saved order relative to each other.
+      let insertAt = mergedItems.length;
+      for (let index = canonicalIndex - 1; index >= 0; index -= 1) {
+        const precedingKey = canonicalLevel2.items[index].key;
+        const precedingIndex = mergedItems.findIndex((item) => item.key === precedingKey);
+        if (precedingIndex !== -1) {
+          insertAt = precedingIndex + 1;
+          break;
+        }
+      }
+
+      mergedItems.splice(insertAt, 0, {
         ...canonicalItem,
         id: `item-${canonicalItem.key}`,
         parentLevelId: existingLevel2.id,
-        order: mergedItems.length,
+        order: insertAt,
       });
       return;
     }
@@ -174,6 +191,10 @@ function mergeCanonicalItems(existingLevel2: MenuLevelData, canonicalLevel2: Men
 
     if (!existingItem.iconName && canonicalItem.iconName) {
       existingItem.iconName = canonicalItem.iconName;
+    }
+
+    if (canonicalItem.key === 'part-purchase-requisition-1') {
+      existingItem.label = canonicalItem.label;
     }
   });
 
@@ -222,8 +243,18 @@ function mergeCanonicalGroups(existingSection: MenuSectionData, canonicalSection
 
 function mergeWithCanonicalNavigation(config: MenuConfiguration): MenuConfiguration {
   const canonicalSections = createCanonicalSections();
-  const existingSectionsByLabel = new Map(config.sections.map((section) => [section.label, section]));
-  const mergedSections: MenuSectionData[] = [...config.sections];
+  const relocatedItemKey = 'part-purchase-requisition-1';
+  const normalizedSections = config.sections.map((section) => ({
+    ...section,
+    level2Groups: section.level2Groups.map((level2) => ({
+      ...level2,
+      items: section.label === 'Spare Parts' && level2.label === 'Procurement'
+        ? level2.items
+        : level2.items.filter((item) => item.key !== relocatedItemKey),
+    })),
+  }));
+  const existingSectionsByLabel = new Map(normalizedSections.map((section) => [section.label, section]));
+  const mergedSections: MenuSectionData[] = [...normalizedSections];
 
   canonicalSections.forEach((canonicalSection) => {
     const existingSection = existingSectionsByLabel.get(canonicalSection.label);

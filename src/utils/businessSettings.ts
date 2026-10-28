@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 export type DocumentTypeKey =
   | 'purchaseRequisition'
   | 'jobCard'
+  | 'vehicleInspection'
   | 'purchaseOrder'
   | 'purchaseReceipt'
   | 'purchaseInvoice'
@@ -83,6 +84,7 @@ export const defaultBusinessSettings: BusinessSettings = {
   actions: {
     purchaseRequisition: { ...defaultActionSettings },
     jobCard: { ...defaultActionSettings },
+    vehicleInspection: { ...defaultActionSettings },
     purchaseOrder: { ...defaultActionSettings },
     purchaseReceipt: { ...defaultActionSettings },
     purchaseInvoice: { ...defaultActionSettings },

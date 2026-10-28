@@ -1,3 +1,13 @@
+import type {
+  FutureAdviseItem,
+  HexUpdateInfo,
+  JobCardPriorityDelayReason,
+  JobCardPriorityReason,
+  VasActiveContractItem,
+  VasOfferItem,
+  VasRenewalItem,
+} from './jobCardCatalogueData';
+
 export const JOB_CARD_INTAKE_DRAFT_STORAGE_KEY = 'job-card-intake-draft:v1';
 
 export type JobCardIntakeSource = 'search' | 'appointment';
@@ -72,6 +82,19 @@ export interface JobCardIntakeVehicle {
   openedAt?: string;
   openedBy?: string;
   insuranceValidTill?: string;
+  recallCampaignReference?: string;
+  repeatVisitJobCardNumber?: string;
+  hexUpdateInfo?: HexUpdateInfo;
+  futureAdvise?: FutureAdviseItem[];
+  approvalRequestedAt?: string;
+  priorityFlaggedAt?: string;
+  priorityReason?: JobCardPriorityReason;
+  priorityDelayReason?: JobCardPriorityDelayReason;
+  vasRenewals?: VasRenewalItem[];
+  vasOffers?: VasOfferItem[];
+  vasActiveContracts?: VasActiveContractItem[];
+  pickupStatus?: 'completed' | 'due';
+  pickupTime?: string;
   history: JobCardIntakeServiceHistory[];
 }
 
@@ -86,6 +109,8 @@ export interface JobCardIntakeDraft {
   customerName: string;
   customerCode: string;
   model: string;
+  variant?: string;
+  color?: string;
   odometer: number;
   serviceType: string;
   concern: string;
@@ -94,9 +119,24 @@ export interface JobCardIntakeDraft {
   clusterUnreadable?: boolean;
   lastRecordedOdometer?: number;
   lastRecordedDate?: string;
+  odometerAnomalyResolution?: 'replaced' | 'flagged';
+  odometerReadingBeforeChange?: number;
+  odometerLifetimeDistance?: number;
   appointmentTime?: string;
   serviceBay?: string;
   serviceAdvisor?: string;
+  recallCampaignReference?: string;
+  repeatVisitJobCardNumber?: string;
+  hexUpdateInfo?: HexUpdateInfo;
+  futureAdvise?: FutureAdviseItem[];
+  approvalRequestedAt?: string;
+  promisedAt?: string;
+  priorityFlaggedAt?: string;
+  priorityReason?: JobCardPriorityReason;
+  priorityDelayReason?: JobCardPriorityDelayReason;
+  vasRenewals?: VasRenewalItem[];
+  vasOffers?: VasOfferItem[];
+  vasActiveContracts?: VasActiveContractItem[];
 }
 
 
@@ -141,6 +181,80 @@ export const jobCardIntakeVehicles: JobCardIntakeVehicle[] = [
     amcStatus: 'AMC active',
     creditStatus: 'Credit hold',
     insuranceValidTill: '2027-04-12',
+    recallCampaignReference: 'R-2026-014',
+    repeatVisitJobCardNumber: 'JC-26-03918',
+    hexUpdateInfo: {
+      ecuType: 'EMS (Engine Management System)',
+      currentVersion: 'v2.14',
+      nextVersion: 'v2.18',
+      description:
+        'This firmware update corrects an emissions calibration fault in EMS output logging. Flash the ECU using the procedure below before returning the vehicle.',
+    },
+    vasRenewals: [
+      {
+        id: 'vas-roadside-assistance',
+        icon: 'truck',
+        name: 'Roadside assistance',
+        description: 'No breakdown or towing cover across the fleet operating region after expiry.',
+        price: '₹1,499/yr',
+        expiryDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    ],
+    vasOffers: [
+      {
+        id: 'vas-amc',
+        icon: 'wrench',
+        name: 'Annual Maintenance Contract',
+        description: 'Covers scheduled periodic services and standard wear-and-tear parts for the fleet contract term.',
+        coveragePercent: 0.75,
+        startingPrice: '₹8,499/yr',
+      },
+    ],
+    vasActiveContracts: [
+      {
+        id: 'vas-goods-transit-cover',
+        icon: 'shield',
+        name: 'Goods-in-Transit Cover',
+        description: 'Covers cargo loss or damage while the vehicle is in transit for the fleet contract term.',
+        validity: 'Valid till 31 Mar 2027',
+        price: '₹12,999/yr',
+      },
+    ],
+    futureAdvise: [
+      {
+        id: 'advise-front-brake-pad',
+        status: 'overdue',
+        title: 'Front brake pad replacement',
+        dueCriteria: 'Due at 43,000 km or by 20 Jul 2026, whichever comes first',
+        remainingLabel: '460 km overdue · 14 days overdue',
+        reason: 'Pad thickness measured below recommended margin at last inspection.',
+      },
+      {
+        id: 'advise-rear-tyre',
+        status: 'upcoming',
+        title: 'Rear tyre replacement',
+        dueCriteria: 'Due at 45,000 km or by 30 Sep 2026, whichever comes first',
+        remainingLabel: '1,540 km remaining · 58 days remaining',
+        reason: 'Tread depth approaching legal minimum on rear axle tyres.',
+      },
+      {
+        id: 'advise-engine-oil-filter',
+        status: 'upcoming',
+        title: 'Engine oil & filter service',
+        dueCriteria: 'Due at 46,000 km or by 15 Oct 2026, whichever comes first',
+        remainingLabel: '2,540 km remaining · 73 days remaining',
+        reason: "Due per manufacturer's periodic maintenance interval for commercial diesel engines.",
+      },
+      {
+        id: 'advise-clutch-plate',
+        status: 'upcoming',
+        title: 'Clutch plate inspection',
+        dueCriteria: 'Due at 48,000 km or by 20 Dec 2026, whichever comes first',
+        remainingLabel: '4,540 km remaining · 139 days remaining',
+        reason: 'Clutch engagement point drifting, recommended inspection before next long haul.',
+      },
+    ],
+    approvalRequestedAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
     history: [
       { date: '2026-07-11', odometer: 43460, reason: 'Periodic maintenance', status: 'Closed' },
       { date: '2025-08-14', odometer: 35637, reason: 'Running repair - AC cooling', status: 'Closed' },
@@ -173,6 +287,8 @@ export const jobCardIntakeVehicles: JobCardIntakeVehicle[] = [
     openedAt: '2026-07-29T11:05:00',
     openedBy: 'R. Naik',
     insuranceValidTill: '2027-01-22',
+    priorityFlaggedAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
+    priorityReason: 'fleetEscalation',
     history: [
       { date: '2026-07-29', odometer: 118400, reason: 'Running repair', status: 'Open' },
       { date: '2026-03-08', odometer: 103910, reason: 'CNG kit inspection', status: 'Closed' },
@@ -256,6 +372,8 @@ interface AppointmentVehicleSeed {
   creditStatus?: string;
   openJobCardNumber?: string;
   openJobCardId?: string;
+  pickupStatus?: 'completed' | 'due';
+  pickupTime?: string;
 }
 
 interface AppointmentSeed {
@@ -331,6 +449,8 @@ function createAppointmentVehicle(seed: AppointmentVehicleSeed, appointmentTime:
     creditStatus: seed.creditStatus,
     openJobCardNumber: seed.openJobCardNumber,
     openJobCardId: seed.openJobCardId,
+    pickupStatus: seed.pickupStatus,
+    pickupTime: seed.pickupTime,
     insuranceValidTill: '2027-04-30',
     history: [
       {
@@ -393,7 +513,7 @@ const appointmentSeeds: AppointmentSeed[] = [
     cueTone: 'danger',
     arrivalStatus: 'not-arrived',
     isMine: true,
-    vehicle: makeAppointmentVehicleSeed('nexon-1234', 'MH 12 AB 1234', 'Nexon EV Max XZ+ Lux', 'pristine white', '2023', 'electric', 24150, 'Rajesh Kumar', '9876543221', '2026-03-12', 'Bay 5', 'R. Naik', { amcStatus: 'AMC active' }),
+    vehicle: makeAppointmentVehicleSeed('nexon-1234', 'MH 12 AB 1234', 'Nexon EV Max XZ+ Lux', 'pristine white', '2023', 'electric', 24150, 'Rajesh Kumar', '9876543221', '2026-03-12', 'Bay 5', 'R. Naik', { amcStatus: 'AMC active', pickupStatus: 'completed', pickupTime: '8:40 am' }),
   },
   {
     id: 'appt-yodha-1014',
@@ -414,7 +534,7 @@ const appointmentSeeds: AppointmentSeed[] = [
     cueLabel: 'general service',
     cueTone: 'muted',
     arrivalStatus: 'not-arrived',
-    vehicle: makeAppointmentVehicleSeed('tiago-4400', 'MH 15 PQ 4400', 'Tiago XZ', 'red', '2024', 'petrol', 9800, 'Pooja Deshmukh', '9876501002', '2026-04-10', 'Bay 4', 'M. Pawar'),
+    vehicle: makeAppointmentVehicleSeed('tiago-4400', 'MH 15 PQ 4400', 'Tiago XZ', 'red', '2024', 'petrol', 9800, 'Pooja Deshmukh', '9876501002', '2026-04-10', 'Bay 4', 'M. Pawar', { pickupStatus: 'due', pickupTime: '9:15 am' }),
   },
   {
     id: 'appt-punch-3456',

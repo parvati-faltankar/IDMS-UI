@@ -2,6 +2,117 @@ export type JobCardStatus = 'Draft' | 'Pending Approval' | 'Approved' | 'Rejecte
 export type JobCardPriority = 'Low' | 'Medium' | 'High' | 'Critical';
 export type JobCardWorkshopStatus = 'Open' | 'In progress' | 'Waiting parts' | 'Ready' | 'Delivered' | 'Cancelled';
 
+export type JobCardLifecycleStage =
+  | 'Open'
+  | 'Inward'
+  | 'Work in Process'
+  | 'Ready for Invoice'
+  | 'Invoiced'
+  | 'Delivered';
+
+export const JOB_CARD_LIFECYCLE_STAGES: JobCardLifecycleStage[] = [
+  'Open',
+  'Inward',
+  'Work in Process',
+  'Ready for Invoice',
+  'Invoiced',
+  'Delivered',
+];
+
+export interface JobCardLifecycleSubEvent {
+  timestamp: string;
+  description: string;
+  performedBy?: string;
+}
+
+export interface JobCardLifecycleEntry {
+  stage: JobCardLifecycleStage;
+  timestamp: string;
+  performedBy?: string;
+  subEvents?: JobCardLifecycleSubEvent[];
+}
+
+export interface HexUpdateInfo {
+  ecuType: string;
+  currentVersion: string;
+  nextVersion: string;
+  description: string;
+}
+
+export type FutureAdviseStatus = 'overdue' | 'upcoming';
+
+export interface FutureAdviseItem {
+  id: string;
+  status: FutureAdviseStatus;
+  title: string;
+  dueCriteria: string;
+  remainingLabel: string;
+  reason: string;
+}
+
+export type JobCardPriorityReason =
+  | 'customerWaiting'
+  | 'vehicleDown'
+  | 'fleetEscalation'
+  | 'vipAccount'
+  | 'promisedTimeAtRisk'
+  | 'comebackRework';
+
+export const JOB_CARD_PRIORITY_REASON_OPTIONS: Array<{ value: JobCardPriorityReason; label: string }> = [
+  { value: 'customerWaiting', label: 'Customer waiting' },
+  { value: 'vehicleDown', label: 'Vehicle down' },
+  { value: 'fleetEscalation', label: 'Fleet escalation' },
+  { value: 'vipAccount', label: 'VIP account' },
+  { value: 'promisedTimeAtRisk', label: 'Promised time at risk' },
+  { value: 'comebackRework', label: 'Comeback / rework' },
+];
+
+export type JobCardPriorityDelayReason =
+  | 'awaitingParts'
+  | 'awaitingCustomerApproval'
+  | 'awaitingOutsideVendor'
+  | 'technicianUnavailable'
+  | 'additionalDiagnosisRequired'
+  | 'other';
+
+export const JOB_CARD_PRIORITY_DELAY_REASON_OPTIONS: Array<{ value: JobCardPriorityDelayReason; label: string }> = [
+  { value: 'awaitingParts', label: 'Awaiting parts' },
+  { value: 'awaitingCustomerApproval', label: 'Awaiting customer approval' },
+  { value: 'awaitingOutsideVendor', label: 'Awaiting outside vendor / labour' },
+  { value: 'technicianUnavailable', label: 'Technician unavailable' },
+  { value: 'additionalDiagnosisRequired', label: 'Additional diagnosis required' },
+  { value: 'other', label: 'Other' },
+];
+
+export type VasIconKey = 'shield' | 'truck' | 'wrench';
+
+export interface VasRenewalItem {
+  id: string;
+  icon: VasIconKey;
+  name: string;
+  description: string;
+  price: string;
+  expiryDate: string;
+}
+
+export interface VasOfferItem {
+  id: string;
+  icon: VasIconKey;
+  name: string;
+  description: string;
+  coveragePercent: number;
+  startingPrice: string;
+}
+
+export interface VasActiveContractItem {
+  id: string;
+  icon: VasIconKey;
+  name: string;
+  description: string;
+  validity: string;
+  price: string;
+}
+
 export interface JobCardLinePreview {
   productCode: string;
   productName: string;
@@ -52,6 +163,20 @@ export interface JobCardDocument {
   serviceAdvisor?: string;
   openedAt?: string;
   workshopStatus?: JobCardWorkshopStatus;
+  approvalRequestedAt?: string;
+  recallCampaignReference?: string;
+  repeatVisitJobCardNumber?: string;
+  hexUpdateInfo?: HexUpdateInfo;
+  futureAdvise?: FutureAdviseItem[];
+  promisedAt?: string;
+  lifecycleTimeline?: JobCardLifecycleEntry[];
+  priorityFlaggedAt?: string;
+  priorityReason?: JobCardPriorityReason;
+  priorityDelayReason?: JobCardPriorityDelayReason;
+  vasRenewals?: VasRenewalItem[];
+  vasOffers?: VasOfferItem[];
+  vasActiveContracts?: VasActiveContractItem[];
+  recallDeclineReasons?: Record<string, string>;
   productLines: JobCardLinePreview[];
 }
 
@@ -89,7 +214,74 @@ export const jobCardDocuments: JobCardDocument[] = [
     serviceBay: 'Bay 3',
     serviceAdvisor: 'M. Pawar',
     openedAt: '2025-02-06T10:15:00',
-    workshopStatus: 'In progress',
+    workshopStatus: 'Delivered',
+    repeatVisitJobCardNumber: 'JC-26-03918',
+    lifecycleTimeline: [
+      { stage: 'Open', timestamp: new Date(Date.now() - 1968 * 60 * 1000).toISOString() },
+      {
+        stage: 'Inward',
+        timestamp: new Date(Date.now() - 1962 * 60 * 1000).toISOString(),
+        performedBy: 'M. Pawar',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 1960 * 60 * 1000).toISOString(),
+            description: 'Technician assigned — Technician: R. Naik',
+            performedBy: 'M. Pawar',
+          },
+          {
+            timestamp: new Date(Date.now() - 1941 * 60 * 1000).toISOString(),
+            description: 'Estimate approved — SMS reply from 98211 45678',
+            performedBy: 'Rajesh Kumar',
+          },
+        ],
+      },
+      {
+        stage: 'Work in Process',
+        timestamp: new Date(Date.now() - 1940 * 60 * 1000).toISOString(),
+        performedBy: 'M. Pawar',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 1920 * 60 * 1000).toISOString(),
+            description: 'Final inspector assigned — Final inspector: M. Pawar',
+            performedBy: 'M. Pawar',
+          },
+          {
+            timestamp: new Date(Date.now() - 435 * 60 * 1000).toISOString(),
+            description: 'Final inspection passed',
+            performedBy: 'M. Pawar',
+          },
+        ],
+      },
+      {
+        stage: 'Ready for Invoice',
+        timestamp: new Date(Date.now() - 390 * 60 * 1000).toISOString(),
+        performedBy: 'M. Pawar',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 376 * 60 * 1000).toISOString(),
+            description: 'Invoice generated — Invoice INV-26-03298 generated',
+            performedBy: 'M. Pawar',
+          },
+        ],
+      },
+      {
+        stage: 'Invoiced',
+        timestamp: new Date(Date.now() - 375 * 60 * 1000).toISOString(),
+        performedBy: 'M. Pawar',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 121 * 60 * 1000).toISOString(),
+            description: 'Delivered — Handed over to Rajesh Kumar',
+            performedBy: 'M. Pawar',
+          },
+        ],
+      },
+      {
+        stage: 'Delivered',
+        timestamp: new Date(Date.now() - 120 * 60 * 1000).toISOString(),
+        performedBy: 'M. Pawar',
+      },
+    ],
     productLines: [
       {
         productCode: 'P-1001',
@@ -157,6 +349,121 @@ export const jobCardDocuments: JobCardDocument[] = [
     serviceAdvisor: 'S. Kulkarni',
     openedAt: '2025-02-04T14:40:00',
     workshopStatus: 'Waiting parts',
+    approvalRequestedAt: new Date(Date.now() - (3 * 60 + 20) * 60 * 1000).toISOString(),
+    recallCampaignReference: 'R-2026-014',
+    repeatVisitJobCardNumber: 'JC-26-03918',
+    hexUpdateInfo: {
+      ecuType: 'EMS (Engine Management System)',
+      currentVersion: 'v2.14',
+      nextVersion: 'v2.18',
+      description:
+        'This firmware update corrects an emissions calibration fault in EMS output logging. Flash the ECU using the procedure below before returning the vehicle.',
+    },
+    vasRenewals: [
+      {
+        id: 'vas-insurance',
+        icon: 'shield',
+        name: 'Insurance',
+        description: 'Customer pays full repair cost out-of-pocket on the next claim.',
+        price: '₹6,499/yr',
+        expiryDate: new Date(Date.now() - 12 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        id: 'vas-roadside-assistance',
+        icon: 'truck',
+        name: 'Roadside assistance',
+        description: 'No breakdown or towing cover after expiry.',
+        price: '₹999/yr',
+        expiryDate: new Date(Date.now() + 18 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    ],
+    vasOffers: [
+      {
+        id: 'vas-extended-warranty-amc',
+        icon: 'wrench',
+        name: 'Extended warranty / AMC',
+        description: 'Covers labour and OEM parts for 2 years after standard warranty ends.',
+        coveragePercent: 0.82,
+        startingPrice: '₹4,999/yr',
+      },
+    ],
+    vasActiveContracts: [
+      {
+        id: 'vas-battery-motor-warranty',
+        icon: 'shield',
+        name: 'Battery & Motor Warranty',
+        description: 'Covers battery pack and motor against capacity loss and manufacturing defects.',
+        validity: 'Valid till 4 Feb 2033 or 1,60,000 km',
+        price: 'Included with vehicle purchase',
+      },
+    ],
+    futureAdvise: [
+      {
+        id: 'advise-brake-fluid',
+        status: 'overdue',
+        title: 'Brake fluid change',
+        dueCriteria: 'Due at 24,000 km or by 15 Jul 2026, whichever comes first',
+        remainingLabel: '580 km overdue · 19 days overdue',
+        reason: 'Moisture content in brake fluid measured above safe threshold at last inspection.',
+      },
+      {
+        id: 'advise-tyre-rotation',
+        status: 'upcoming',
+        title: 'Tyre rotation',
+        dueCriteria: 'Due at 26,000 km or by 20 Sep 2026, whichever comes first',
+        remainingLabel: '1,420 km remaining · 48 days remaining',
+        reason: 'Even wear check recommended per periodic maintenance schedule.',
+      },
+      {
+        id: 'advise-cabin-air-filter',
+        status: 'upcoming',
+        title: 'Cabin air filter replacement',
+        dueCriteria: 'Due at 28,000 km or by 10 Nov 2026, whichever comes first',
+        remainingLabel: '3,420 km remaining · 99 days remaining',
+        reason: 'Reduced airflow noticed at last service, filter nearing end of service life.',
+      },
+      {
+        id: 'advise-12v-battery',
+        status: 'upcoming',
+        title: '12V battery health check',
+        dueCriteria: 'Due at 30,000 km or by 15 Dec 2026, whichever comes first',
+        remainingLabel: '5,420 km remaining · 134 days remaining',
+        reason: 'Auxiliary battery approaching manufacturer-recommended health check interval.',
+      },
+    ],
+    promisedAt: new Date(Date.now() - 28 * 60 * 1000).toISOString(),
+    lifecycleTimeline: [
+      { stage: 'Open', timestamp: new Date(Date.now() - 1740 * 60 * 1000).toISOString() },
+      {
+        stage: 'Inward',
+        timestamp: new Date(Date.now() - 1680 * 60 * 1000).toISOString(),
+        performedBy: 'S. Kulkarni',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 1600 * 60 * 1000).toISOString(),
+            description: 'Estimate shared with customer',
+            performedBy: 'S. Kulkarni',
+          },
+          {
+            timestamp: new Date(Date.now() - 1550 * 60 * 1000).toISOString(),
+            description: 'Estimate approved — SMS reply from customer',
+            performedBy: 'Neha Sharma',
+          },
+        ],
+      },
+      {
+        stage: 'Work in Process',
+        timestamp: new Date(Date.now() - 1440 * 60 * 1000).toISOString(),
+        performedBy: 'S. Kulkarni',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 1200 * 60 * 1000).toISOString(),
+            description: 'Parts backorder flagged — awaiting supplier stock',
+            performedBy: 'S. Kulkarni',
+          },
+        ],
+      },
+    ],
     productLines: [
       {
         productCode: 'P-1003',
@@ -224,6 +531,38 @@ export const jobCardDocuments: JobCardDocument[] = [
     serviceAdvisor: 'A. Singh',
     openedAt: '2025-01-30T09:05:00',
     workshopStatus: 'Ready',
+    lifecycleTimeline: [
+      { stage: 'Open', timestamp: new Date(Date.now() - 4560 * 60 * 1000).toISOString() },
+      {
+        stage: 'Inward',
+        timestamp: new Date(Date.now() - 4500 * 60 * 1000).toISOString(),
+        performedBy: 'A. Singh',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 4440 * 60 * 1000).toISOString(),
+            description: 'Technician assigned — Technician: K. Bhosale',
+            performedBy: 'A. Singh',
+          },
+        ],
+      },
+      {
+        stage: 'Work in Process',
+        timestamp: new Date(Date.now() - 4320 * 60 * 1000).toISOString(),
+        performedBy: 'A. Singh',
+        subEvents: [
+          {
+            timestamp: new Date(Date.now() - 2880 * 60 * 1000).toISOString(),
+            description: 'Final inspector assigned — Final inspector: A. Singh',
+            performedBy: 'A. Singh',
+          },
+        ],
+      },
+      {
+        stage: 'Ready for Invoice',
+        timestamp: new Date(Date.now() - 360 * 60 * 1000).toISOString(),
+        performedBy: 'A. Singh',
+      },
+    ],
     productLines: [
       {
         productCode: 'P-1002',
@@ -276,6 +615,8 @@ export const jobCardDocuments: JobCardDocument[] = [
     serviceAdvisor: 'P. Mehta',
     openedAt: '2025-01-24T16:20:00',
     workshopStatus: 'Cancelled',
+    priorityFlaggedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+    priorityReason: 'vipAccount',
     productLines: [
       {
         productCode: 'P-1002',
@@ -328,6 +669,13 @@ export const jobCardDocuments: JobCardDocument[] = [
     serviceAdvisor: 'D. Rao',
     openedAt: '2025-01-18T11:50:00',
     workshopStatus: 'Open',
+    approvalRequestedAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
+    promisedAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    lifecycleTimeline: [
+      { stage: 'Open', timestamp: new Date(Date.now() - 45 * 60 * 1000).toISOString(), performedBy: 'D. Rao' },
+    ],
+    priorityFlaggedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+    priorityReason: 'vehicleDown',
     productLines: [
       {
         productCode: 'P-1001',

@@ -18,11 +18,15 @@ export type CreateRouteContext = SharedRouteContext & {
 
 export type ListRouteContext = {
   navigateTo: NavigateTo;
+  appointmentCatalogueFilters: CatalogueFilters;
+  vehicleInspectionCatalogueFilters: CatalogueFilters;
   jobCardCatalogueFilters: CatalogueFilters;
   purchaseInvoiceCatalogueFilters: CatalogueFilters;
   purchaseOrderCatalogueFilters: CatalogueFilters;
   purchaseReceiptCatalogueFilters: CatalogueFilters;
   requisitionCatalogueFilters: CatalogueFilters;
+  setAppointmentCatalogueFilters: CatalogueFiltersSetter;
+  setVehicleInspectionCatalogueFilters: CatalogueFiltersSetter;
   setJobCardCatalogueFilters: CatalogueFiltersSetter;
   setPurchaseInvoiceCatalogueFilters: CatalogueFiltersSetter;
   setPurchaseOrderCatalogueFilters: CatalogueFiltersSetter;

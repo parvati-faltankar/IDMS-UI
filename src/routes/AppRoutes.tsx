@@ -13,12 +13,16 @@ export type AppRoutesProps = {
   isLayoutConfigurationMode: boolean;
   locationSearch: string;
   navigateTo: NavigateTo;
+  appointmentCatalogueFilters: CatalogueFilters;
+  vehicleInspectionCatalogueFilters: CatalogueFilters;
   jobCardCatalogueFilters: CatalogueFilters;
   purchaseInvoiceCatalogueFilters: CatalogueFilters;
   purchaseOrderCatalogueFilters: CatalogueFilters;
   purchaseReceiptCatalogueFilters: CatalogueFilters;
   requisitionCatalogueFilters: CatalogueFilters;
   routeQuery: URLSearchParams;
+  setAppointmentCatalogueFilters: CatalogueFiltersSetter;
+  setVehicleInspectionCatalogueFilters: CatalogueFiltersSetter;
   setJobCardCatalogueFilters: CatalogueFiltersSetter;
   setPurchaseInvoiceCatalogueFilters: CatalogueFiltersSetter;
   setPurchaseOrderCatalogueFilters: CatalogueFiltersSetter;
@@ -31,12 +35,16 @@ export function AppRoutes({
   isLayoutConfigurationMode,
   locationSearch,
   navigateTo,
+  appointmentCatalogueFilters,
+  vehicleInspectionCatalogueFilters,
   jobCardCatalogueFilters,
   purchaseInvoiceCatalogueFilters,
   purchaseOrderCatalogueFilters,
   purchaseReceiptCatalogueFilters,
   requisitionCatalogueFilters,
   routeQuery,
+  setAppointmentCatalogueFilters,
+  setVehicleInspectionCatalogueFilters,
   setJobCardCatalogueFilters,
   setPurchaseInvoiceCatalogueFilters,
   setPurchaseOrderCatalogueFilters,
@@ -53,11 +61,15 @@ export function AppRoutes({
       {renderCreateRoutes({ editingDocumentId, isLayoutConfigurationMode, locationSearch, navigateTo, routeQuery })}
       {renderListRoutes({
         navigateTo,
+        appointmentCatalogueFilters,
+        vehicleInspectionCatalogueFilters,
         jobCardCatalogueFilters,
         purchaseInvoiceCatalogueFilters,
         purchaseOrderCatalogueFilters,
         purchaseReceiptCatalogueFilters,
         requisitionCatalogueFilters,
+        setAppointmentCatalogueFilters,
+        setVehicleInspectionCatalogueFilters,
         setJobCardCatalogueFilters,
         setPurchaseInvoiceCatalogueFilters,
         setPurchaseOrderCatalogueFilters,

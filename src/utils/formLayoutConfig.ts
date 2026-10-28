@@ -100,7 +100,7 @@ export function sanitizeFormLayoutConfig(
   savedConfig: FormLayoutConfig | null,
   defaultConfig: FormLayoutConfig
 ): FormLayoutConfig {
-  if (!savedConfig || savedConfig.formId !== defaultConfig.formId) {
+  if (!savedConfig || savedConfig.formId !== defaultConfig.formId || savedConfig.version !== defaultConfig.version) {
     return cloneConfig(defaultConfig);
   }
 

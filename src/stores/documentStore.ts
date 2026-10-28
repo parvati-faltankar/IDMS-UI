@@ -27,15 +27,17 @@ function readFromStorage<T>(key: string): T[] | null {
   }
 }
 
-function writeToStorage<T>(key: string, value: T[]) {
+function writeToStorage<T>(key: string, value: T[]): boolean {
   if (typeof window === 'undefined') {
-    return;
+    return false;
   }
 
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
     // Keep catalogue screens usable even if browser storage is unavailable or full.
+    return false;
   }
 }
 
@@ -82,6 +84,7 @@ function safeDateString(value: unknown, fallback: string): string {
 
 function normalizeSaleOrderLine(line: Partial<SaleOrderDocument['lines'][number]> | undefined): SaleOrderDocument['lines'][number] {
   return {
+    ...line,
     productCode: safeString(line?.productCode, 'AI-ITEM'),
     productName: safeString(line?.productName, 'AI item'),
     hsnSac: safeString(line?.hsnSac),
@@ -107,6 +110,7 @@ function normalizeSaleOrderLine(line: Partial<SaleOrderDocument['lines'][number]
 function normalizeSaleOrder(document: Partial<SaleOrderDocument>): SaleOrderDocument {
   const date = todayDate();
   return {
+    ...document,
     id: safeString(document.id, createSaleOrderId()),
     number: safeString(document.number, 'SO-DRAFT'),
     orderDateTime: safeDateString(document.orderDateTime, nowDateTime()),
@@ -242,9 +246,31 @@ export function upsertSaleOrder(document: SaleOrderDocument): SaleOrderDocument 
     nextDocuments.unshift(document);
   }
 
-  writeToStorage(SO_STORAGE_KEY, nextDocuments);
+  if (!writeToStorage(SO_STORAGE_KEY, nextDocuments)) {
+    throw new Error('Your changes were not saved because browser storage is unavailable or full. Please free up space and try again.');
+  }
   dispatchStoreEvent(DOCUMENT_STORE_EVENTS.saleOrderUpdated);
   return document;
+}
+
+export function cancelSaleOrder(
+  documentId: string,
+  cancellation: { reason: string; remarks: string }
+): SaleOrderDocument {
+  const document = getSaleOrderByIdFromStore(documentId);
+  if (!document) {
+    throw new Error('This sale order is no longer available. Reload the catalogue and try again.');
+  }
+
+  if (document.status === 'Cancelled') {
+    return document;
+  }
+
+  return upsertSaleOrder({
+    ...document,
+    status: 'Cancelled',
+    cancellation: { ...cancellation, cancelledAt: nowDateTime() },
+  });
 }
 
 export function upsertPurchaseOrder(document: PurchaseOrderDocument): PurchaseOrderDocument {

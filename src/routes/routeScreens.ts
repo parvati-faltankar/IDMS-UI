@@ -12,7 +12,13 @@ export const CreatePurchaseInvoice = lazy(() => import('../pages/purchase-invoic
 export const CreatePurchaseOrder = lazy(() => import('../pages/purchase-order/CreatePurchaseOrder'));
 export const CreatePurchaseReceipt = lazy(() => import('../pages/purchase-receipt/CreatePurchaseReceipt'));
 export const CreatePurchaseRequisition = lazy(() => import('../pages/purchase-requisition/CreatePurchaseRequisition'));
+export const PartsCataloguePage = lazy(() => import('../pages/parts-purchase-requisition-1/PartsCataloguePage'));
+export const PartsDocumentPage = lazy(() => import('../pages/parts-purchase-requisition-1/PartsDocumentPage'));
+export const PartsPurchaseOrderCataloguePage = lazy(() => import('../pages/part-purchase-order/PartsPurchaseOrderCataloguePage'));
+export const PartsPurchaseOrderDocumentPage = lazy(() => import('../pages/part-purchase-order/PartsPurchaseOrderDocumentPage'));
 export const CreateJobCard = lazy(() => import('../pages/job-card/CreateJobCard'));
+export const CreateVehicleInspection = lazy(() => import('../pages/vehicle-inspection/CreateVehicleInspection'));
+export const AppointmentCatalogueView = lazy(() => import('../pages/appointment/AppointmentCatalogueView'));
 export const CreateSaleAllocation = lazy(() => import('../pages/sale-allocation/CreateSaleAllocation'));
 export const CreateSaleAllocationRequisition = lazy(() => import('../pages/sale-allocation-requisition/CreateSaleAllocationRequisition'));
 export const CreateSaleInvoice = lazy(() => import('../pages/sale-invoice/CreateSaleInvoice'));
@@ -27,6 +33,7 @@ export const PurchaseInvoiceList = lazy(() => import('../pages/purchase-invoice/
 export const PurchaseReceiptList = lazy(() => import('../pages/purchase-receipt/purchasereceiptlist'));
 export const PurchaseRequisitionCatalogueView = lazy(() => import('../pages/purchase-requisition/PurchaseRequisitionCatalogueView'));
 export const JobCardCatalogueView = lazy(() => import('../pages/job-card/JobCardCatalogueView'));
+export const VehicleInspectionCatalogueView = lazy(() => import('../pages/vehicle-inspection/VehicleInspectionCatalogueView'));
 export const PurchaseOrderList = lazy(() => import('../pages/purchase-order/purchaseorderlist'));
 export const SaleAllocationList = lazy(() => import('../pages/sale-allocation/saleallocationlist'));
 export const SaleAllocationRequisitionList = lazy(() => import('../pages/sale-allocation-requisition/saleallocationrequisitionlist'));

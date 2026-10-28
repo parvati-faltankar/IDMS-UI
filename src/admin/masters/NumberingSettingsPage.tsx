@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Edit2, Hash, Plus, Save, Trash2, X } from 'lucide-react';
 import AdminShell from '../AdminShell';
+import { Toggle } from '../../components/common/SwitchControls';
 import { findGroupForMasterKey, findMasterByKey } from '../adminNavConfig';
 import { recordRecentAdminMaster } from '../adminStorage';
 import { AdminListPageShell } from '../../experience/components/AdminListPageShell';
@@ -694,27 +695,6 @@ const DField: React.FC<DFieldProps> = ({ label, required, mt, children }) => (
 
 // ─── Toggle ────────────────────────────────────────────────────────────────────
 
-interface ToggleProps { checked: boolean; onChange: (v: boolean) => void; activeColor?: string; }
-const Toggle: React.FC<ToggleProps> = ({ checked, onChange, activeColor = '#2563EB' }) => (
-  <button
-    type="button"
-    onClick={() => onChange(!checked)}
-    style={{
-      width: '44px', height: '24px', borderRadius: '12px',
-      background: checked ? activeColor : '#D1D5DB',
-      border: 'none', cursor: 'pointer', position: 'relative',
-      transition: 'background 0.2s', flexShrink: 0,
-    }}
-  >
-    <span style={{
-      position: 'absolute', top: '2px',
-      left: checked ? '22px' : '2px', width: '20px', height: '20px',
-      borderRadius: '50%', background: 'white',
-      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-      transition: 'left 0.2s',
-    }} />
-  </button>
-);
 
 // ─── Read-only field style ─────────────────────────────────────────────────────
 

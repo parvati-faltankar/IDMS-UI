@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { BPTransporterConfig, BPRouteCapability, BPVehicleCapability } from '../../types/supplierMaster.types';
 import { TRANSPORTER_PICKLISTS } from '../../constants/supplierMaster.constants';
 import AppDialog from '../../../../../components/app/AppDialog';
+import TagSelect from '../../../../../components/common/TagSelect';
 
 // ─── Style constants ──────────────────────────────────────────────────────────
 
@@ -81,77 +82,6 @@ function ChipToggle({
           </button>
         );
       })}
-    </div>
-  );
-}
-
-// Tag-select: inline tag-input — chips + dropdown unified in one control
-function TagSelect({
-  options, selected, onChange, disabled, placeholder,
-}: {
-  options: string[];
-  selected: string[];
-  onChange: (v: string[]) => void;
-  disabled: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <div style={{
-      display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '5px',
-      padding: '5px 8px', minHeight: '38px',
-      border: '1px solid var(--color-border)', borderRadius: '8px',
-      background: disabled ? 'var(--color-surface-subtle)' : 'var(--color-surface)',
-      boxSizing: 'border-box',
-    }}>
-      {selected.map((v) => (
-        <span
-          key={v}
-          style={{
-            display: 'inline-flex', alignItems: 'center', gap: '4px',
-            padding: '2px 8px', borderRadius: '9999px', flexShrink: 0,
-            background: '#EFF6FF', color: '#1D4ED8', fontSize: '12px', fontWeight: 500,
-          }}
-        >
-          {v}
-          {!disabled && (
-            <button
-              type="button"
-              onClick={() => onChange(selected.filter((s) => s !== v))}
-              style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                width: '14px', height: '14px', borderRadius: '50%',
-                border: 'none', background: 'transparent', cursor: 'pointer',
-                color: '#1D4ED8', fontSize: '14px', padding: 0, lineHeight: 1,
-              }}
-            >
-              ×
-            </button>
-          )}
-        </span>
-      ))}
-      {!disabled && (
-        <select
-          value=""
-          onChange={(e) => {
-            const val = e.target.value;
-            if (val && !selected.includes(val)) onChange([...selected, val]);
-          }}
-          style={{
-            flex: '1 1 140px', minWidth: '120px',
-            border: 'none', outline: 'none', background: 'transparent',
-            color: selected.length === 0 ? 'var(--color-text-muted)' : 'var(--color-text)',
-            fontSize: '13px', cursor: 'pointer', padding: '2px 0',
-          }}
-        >
-          <option value="">{placeholder ?? 'Select to add…'}</option>
-          {options.filter((o) => !selected.includes(o)).map((o) => (
-            <option key={o} value={o}>{o}</option>
-          ))}
-        </select>
-      )}
-      {disabled && selected.length === 0 && (
-        <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>—</span>
-      )}
     </div>
   );
 }
@@ -448,6 +378,7 @@ export function TransporterConfigStep({ config, onChange, isViewOnly }: Props) {
               {['State', 'National', 'International'].includes(scope) && <Req />}
             </label>
             <TagSelect
+              variant="rounded"
               options={TRANSPORTER_PICKLISTS.operatingCountries}
               selected={config.operatingCountries}
               onChange={(v) => set('operatingCountries', v)}
@@ -461,6 +392,7 @@ export function TransporterConfigStep({ config, onChange, isViewOnly }: Props) {
             <div style={fw}>
               <label style={labelBase}>Operating States <Req /></label>
               <TagSelect
+                variant="rounded"
                 options={TRANSPORTER_PICKLISTS.operatingStates}
                 selected={config.operatingStates}
                 onChange={(v) => set('operatingStates', v)}
@@ -476,6 +408,7 @@ export function TransporterConfigStep({ config, onChange, isViewOnly }: Props) {
             <div style={fw}>
               <label style={labelBase}>Operating Cities</label>
               <TagSelect
+                variant="rounded"
                 options={TRANSPORTER_PICKLISTS.operatingCities}
                 selected={config.operatingCities}
                 onChange={(v) => set('operatingCities', v)}
@@ -492,6 +425,7 @@ export function TransporterConfigStep({ config, onChange, isViewOnly }: Props) {
               <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 400 }}>(Optional)</span>
             </label>
             <TagSelect
+              variant="rounded"
               options={TRANSPORTER_PICKLISTS.serviceZones}
               selected={config.serviceZones}
               onChange={(v) => set('serviceZones', v)}

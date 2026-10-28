@@ -429,6 +429,7 @@ const EditableTransactionGrid = <TRow,>({
   onMobileEditorClose,
   onDuplicateRow,
   onDeleteRow,
+  isRowDeletable,
   isRowComplete,
   createRow,
   onIncompleteRow,
@@ -1012,6 +1013,7 @@ const EditableTransactionGrid = <TRow,>({
 
   const renderActions = (row: TRow, rowIndex: number) => {
     const id = rowId(row);
+    const isDeletable = isRowDeletable?.(row, { row, rowId: id, rowIndex }) ?? true;
 
     return (
       <div className="editable-transaction-grid__row-actions">
@@ -1029,13 +1031,13 @@ const EditableTransactionGrid = <TRow,>({
           </Tooltip>
         )}
         {onDeleteRow && (
-          <Tooltip title="Delete line" arrow placement="top">
+          <Tooltip title={isDeletable ? 'Delete line' : 'This part is mandatory for the recall and cannot be removed'} arrow placement="top">
             <button
               type="button"
               onClick={() => onDeleteRow(id, row, rowIndex)}
               className="editable-transaction-grid__icon-action editable-transaction-grid__delete"
               aria-label={`Delete line ${rowIndex + 1}`}
-              disabled={readOnly}
+              disabled={readOnly || !isDeletable}
             >
               <Trash2 size={14} aria-hidden="true" />
             </button>
@@ -1411,7 +1413,7 @@ const EditableTransactionGrid = <TRow,>({
       <Input
         ref={setControlRef}
         value={value}
-        type={column.kind === 'date' ? 'date' : 'text'}
+        type={column.kind === 'date' ? (column.dateInputType ?? 'date') : 'text'}
         error={error}
         maxLength={column.maxLength}
         inputMode={column.kind === 'number' ? column.inputMode ?? 'decimal' : column.inputMode}
@@ -1809,6 +1811,7 @@ const EditableTransactionGrid = <TRow,>({
 
   const renderCompactMobileExpanded = (row: TRow, rowIndex: number) => {
     const id = rowId(row);
+    const isDeletable = isRowDeletable?.(row, { row, rowId: id, rowIndex }) ?? true;
 
     return (
       <div className="editable-transaction-grid__compact-mobile-expanded">
@@ -1829,14 +1832,17 @@ const EditableTransactionGrid = <TRow,>({
             </button>
           )}
           {!readOnly && onDeleteRow && (
-            <button
-              type="button"
-              className="editable-transaction-grid__compact-mobile-action--danger"
-              onClick={() => onDeleteRow(id, row, rowIndex)}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              Delete
-            </button>
+            <Tooltip title={isDeletable ? 'Delete line' : 'This part is mandatory for the recall and cannot be removed'} arrow placement="top">
+              <button
+                type="button"
+                className="editable-transaction-grid__compact-mobile-action--danger"
+                onClick={() => onDeleteRow(id, row, rowIndex)}
+                disabled={!isDeletable}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                Delete
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>

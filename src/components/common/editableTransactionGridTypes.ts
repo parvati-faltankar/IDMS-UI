@@ -98,6 +98,7 @@ export interface EditableGridColumn<TRow> {
   id: string;
   label: string;
   kind: EditableGridColumnKind;
+  dateInputType?: 'date' | 'datetime-local';
   align?: EditableGridColumnAlignment;
   width?: number;
   minWidth?: number;
@@ -210,6 +211,7 @@ export interface EditableTransactionGridProps<TRow> {
   onMobileEditorClose?: (rowId: string, row: TRow, rowIndex: number) => void;
   onDuplicateRow?: (rowId: string, row: TRow, rowIndex: number) => void;
   onDeleteRow?: (rowId: string, row: TRow, rowIndex: number) => void;
+  isRowDeletable?: (row: TRow, context: EditableGridSelectionContext<TRow>) => boolean;
   selection?: EditableGridSelectionConfig<TRow>;
   bulkActions?: EditableGridBulkAction<TRow>[];
   selectionColumnLabel?: string;

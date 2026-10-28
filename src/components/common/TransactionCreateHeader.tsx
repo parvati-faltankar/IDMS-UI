@@ -21,9 +21,14 @@ export type TransactionCreateHeaderProps = {
   hideStatus?: boolean;
   hideMeta?: boolean;
   className?: string;
+  /**
+   * Replaces the default title/status/meta block entirely when provided.
+   * Existing consumers that omit this prop render exactly as before.
+   */
+  identityContent?: React.ReactNode;
 };
 
-const TransactionCreateHeader: React.FC<TransactionCreateHeaderProps> = ({
+const TransactionCreateHeader = React.forwardRef<HTMLElement, TransactionCreateHeaderProps>(({
   title,
   statusLabel,
   meta = [],
@@ -34,12 +39,13 @@ const TransactionCreateHeader: React.FC<TransactionCreateHeaderProps> = ({
   hideStatus = false,
   hideMeta = false,
   className,
-}) => {
+  identityContent,
+}, ref) => {
   const visibleMeta = hideMeta ? [] : meta.filter((item) => item.value !== null && item.value !== undefined);
   const shouldShowStatus = !hideStatus && Boolean(statusLabel);
 
   return (
-    <header className={cn('transaction-create-header', className)}>
+    <header ref={ref} className={cn('transaction-create-header', className)}>
       <div className="transaction-create-header__top">
         <div className="transaction-create-header__identity">
           {onBack && (
@@ -53,23 +59,25 @@ const TransactionCreateHeader: React.FC<TransactionCreateHeaderProps> = ({
             </button>
           )}
 
-          <div className="transaction-create-header__title-wrap">
-            <div className="transaction-create-header__title-row">
-              <h1 className="brand-page-title transaction-create-header__title">{title}</h1>
-              {shouldShowStatus && <span className="transaction-create-header__status">{statusLabel}</span>}
-            </div>
+          {identityContent ?? (
+            <div className="transaction-create-header__title-wrap">
+              <div className="transaction-create-header__title-row">
+                <h1 className="brand-page-title transaction-create-header__title">{title}</h1>
+                {shouldShowStatus && <span className="transaction-create-header__status">{statusLabel}</span>}
+              </div>
 
-            {visibleMeta.length > 0 && (
-              <dl className="transaction-create-header__meta" aria-label="Document metadata">
-                {visibleMeta.map((item) => (
-                  <div key={item.label} className="transaction-create-header__meta-item">
-                    <dt className="transaction-create-header__meta-label">{item.label}</dt>
-                    <dd className="transaction-create-header__meta-value">{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </div>
+              {visibleMeta.length > 0 && (
+                <dl className="transaction-create-header__meta" aria-label="Document metadata">
+                  {visibleMeta.map((item) => (
+                    <div key={item.label} className="transaction-create-header__meta-item">
+                      <dt className="transaction-create-header__meta-label">{item.label}</dt>
+                      <dd className="transaction-create-header__meta-value">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          )}
         </div>
 
         {primaryActions && <div className="transaction-create-header__primary-actions">{primaryActions}</div>}
@@ -78,6 +86,8 @@ const TransactionCreateHeader: React.FC<TransactionCreateHeaderProps> = ({
       {actionRow && <div className="transaction-create-header__actions">{actionRow}</div>}
     </header>
   );
-};
+});
+
+TransactionCreateHeader.displayName = 'TransactionCreateHeader';
 
 export default TransactionCreateHeader;

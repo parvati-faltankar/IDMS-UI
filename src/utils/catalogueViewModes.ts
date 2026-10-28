@@ -1,6 +1,6 @@
 export type CatalogueViewModeId = 'list' | 'grid' | 'split';
 
-export type CatalogueDocumentType = 'purchase-requisition' | 'job-card';
+export type CatalogueDocumentType = 'purchase-requisition' | 'job-card' | 'appointment' | 'vehicle-inspection';
 
 export interface CatalogueViewModeDefinition {
   id: CatalogueViewModeId;
@@ -58,6 +58,28 @@ const catalogueDocumentViewConfigs: Record<CatalogueDocumentType, CatalogueDocum
   'job-card': {
     documentType: 'job-card',
     enabledViews: ['list', 'grid', 'split'],
+    defaultView: 'list',
+    viewSettings: {
+      split: {
+        listDensity: 'compact',
+        previewMode: 'detail',
+      },
+    },
+  },
+  'vehicle-inspection': {
+    documentType: 'vehicle-inspection',
+    enabledViews: ['list', 'grid', 'split'],
+    defaultView: 'list',
+    viewSettings: {
+      split: {
+        listDensity: 'compact',
+        previewMode: 'detail',
+      },
+    },
+  },
+  appointment: {
+    documentType: 'appointment',
+    enabledViews: ['list', 'grid'],
     defaultView: 'list',
     viewSettings: {
       split: {

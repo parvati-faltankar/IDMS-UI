@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { Ban, CarFront, Check, ChevronRight, Circle, Columns3, Eye, FileText, Filter, LayoutGrid, List, PencilLine, Plus, Search, X } from 'lucide-react';
+import { Ban, CarFront, Check, ChevronRight, Circle, Columns3, Eye, FileText, Filter, LayoutGrid, List, PencilLine, Plus, X } from 'lucide-react';
 import AppShell from '../../components/common/AppShell';
+import FilterChoiceGroup, { type FilterChoiceOption } from '../../components/common/FilterChoiceGroup';
 import CatalogueInsightCards from '../../components/common/CatalogueInsightCards';
-import CatalogueFieldDisplaySettings from '../../components/common/CatalogueFieldDisplaySettings';
+import CatalogueSplitViewShell from '../../components/common/CatalogueSplitViewShell';
 import type { CatalogueDisplayField } from '../../components/common/CatalogueFieldDisplaySettings';
 import CatalogueSectionLayoutSettings from '../../components/common/CatalogueSectionLayoutSettings';
 import type { CatalogueConfigurableSection, CatalogueSectionLayoutMode } from '../../components/common/CatalogueSectionLayoutSettings';
@@ -152,17 +153,7 @@ const multiSelectFilterFieldMap: Partial<Record<MultiSelectCatalogueFilterField,
   suppliers: 'supplier',
   branches: 'branch',
 };
-type FilterChoiceOption = {
-  value: string;
-  label: string;
-  helper?: string;
-};
 
-function getFilterChoiceId(sectionId: string, value: string): string {
-  const normalizedValue = value || 'all';
-
-  return `job-card-filter-${sectionId}-${normalizedValue.replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()}`;
-}
 
 function getActiveChoicesSummary(values: string[], fallback: string): string {
   if (values.length === 0) {
@@ -279,116 +270,6 @@ function renderOpenedCell(item: JobCardDocument) {
   );
 }
 
-const FilterChoiceGroup: React.FC<{
-  sectionId: string;
-  name: string;
-  ariaLabel: string;
-  options: FilterChoiceOption[];
-  selectionMode?: 'single' | 'multiple';
-  value?: string;
-  values?: string[];
-  onChange?: (value: string) => void;
-  onValuesChange?: (values: string[]) => void;
-  searchValue?: string;
-  searchPlaceholder?: string;
-  emptyLabel?: string;
-  onSearchChange?: (value: string) => void;
-}> = ({
-  sectionId,
-  name,
-  ariaLabel,
-  options,
-  selectionMode = 'single',
-  value = '',
-  values = [],
-  onChange,
-  onValuesChange,
-  searchValue = '',
-  searchPlaceholder = 'Search options',
-  emptyLabel = 'No options found.',
-  onSearchChange,
-}) => {
-  const normalizedSearchValue = searchValue.trim().toLowerCase();
-  const visibleOptions = normalizedSearchValue
-    ? options.filter((option) => option.label.toLowerCase().includes(normalizedSearchValue))
-    : options;
-  const isMultiple = selectionMode === 'multiple';
-  const selectedValues = isMultiple ? values : value ? [value] : [];
-
-  const handleSelectOption = (optionValue: string) => {
-    if (!isMultiple) {
-      onChange?.(optionValue);
-      return;
-    }
-
-    if (!optionValue) {
-      onValuesChange?.([]);
-      return;
-    }
-
-    const nextValues = selectedValues.includes(optionValue)
-      ? selectedValues.filter((selectedValue) => selectedValue !== optionValue)
-      : [...selectedValues, optionValue];
-
-    onValuesChange?.(nextValues);
-  };
-
-  return (
-    <div className="enterprise-filter-dialog__choice-stack">
-      {onSearchChange && (
-        <label className="enterprise-filter-dialog__search">
-          <Search size={16} className="enterprise-filter-dialog__search-icon" aria-hidden="true" />
-          <input
-            type="search"
-            value={searchValue}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder={searchPlaceholder}
-            className="enterprise-filter-dialog__search-input"
-          />
-        </label>
-      )}
-
-      <div className="enterprise-filter-dialog__choice-list" role={isMultiple ? 'group' : 'radiogroup'} aria-label={ariaLabel}>
-        {visibleOptions.map((option) => {
-          const isSelected = option.value ? selectedValues.includes(option.value) : selectedValues.length === 0;
-          const optionId = getFilterChoiceId(sectionId, option.value);
-
-          return (
-            <label
-              key={option.value || 'all'}
-              htmlFor={optionId}
-              className={cn(
-                'enterprise-filter-dialog__choice',
-                isSelected && 'enterprise-filter-dialog__choice--selected'
-              )}
-            >
-              <input
-                id={optionId}
-                type={isMultiple ? 'checkbox' : 'radio'}
-                name={name}
-                value={option.value}
-                checked={isSelected}
-                onChange={() => handleSelectOption(option.value)}
-                className="enterprise-filter-dialog__choice-input"
-              />
-              <span className="enterprise-filter-dialog__choice-control" aria-hidden="true">
-                <Check size={13} />
-              </span>
-              <span className="enterprise-filter-dialog__choice-copy">
-                <span className="enterprise-filter-dialog__choice-title">{option.label}</span>
-                {option.helper && <span className="enterprise-filter-dialog__choice-helper">{option.helper}</span>}
-              </span>
-            </label>
-          );
-        })}
-
-        {visibleOptions.length === 0 && (
-          <div className="enterprise-filter-dialog__no-results">{emptyLabel}</div>
-        )}
-      </div>
-    </div>
-  );
-};
 
 const FilterDrawer: React.FC<{
   isOpen: boolean;
@@ -457,6 +338,7 @@ const FilterDrawer: React.FC<{
       badgeCount: selectedCustomers.length || undefined,
       render: () => (
         <FilterChoiceGroup
+          idPrefix="job-card-filter"
           sectionId="customer"
           name="job-card-customer-filter"
           ariaLabel="Customer filter"
@@ -478,6 +360,7 @@ const FilterDrawer: React.FC<{
       badgeCount: selectedStatuses.length || undefined,
       render: () => (
         <FilterChoiceGroup
+          idPrefix="job-card-filter"
           sectionId="status"
           name="job-card-status-filter"
           ariaLabel="Status filter"
@@ -499,6 +382,7 @@ const FilterDrawer: React.FC<{
       badgeCount: selectedBays.length || undefined,
       render: () => (
         <FilterChoiceGroup
+          idPrefix="job-card-filter"
           sectionId="bay"
           name="job-card-bay-filter"
           ariaLabel="Bay filter"
@@ -865,10 +749,6 @@ const CatalogueSplitView: React.FC<{
     () => rows.find((item) => item.id === selectedId) ?? rows[0] ?? null,
     [rows, selectedId]
   );
-  const selectedFields = useMemo(
-    () => jobCardSplitFields.filter((field) => selectedFieldIds.includes(field.id)),
-    [selectedFieldIds]
-  );
   const previewSectionMap = useMemo(() => {
     if (!selectedItem) {
       return new Map<string, { id: string; title: string; isWide?: boolean; content: React.ReactNode }>();
@@ -1025,42 +905,17 @@ const CatalogueSplitView: React.FC<{
   );
 
   return (
-    <div className="catalogue-split-view">
-      <div className="catalogue-split-view__list" aria-label="Job card compact list">
-        <div className="catalogue-split-view__list-header">
-          <span>{selectedFieldIds.length} fields</span>
-          <CatalogueFieldDisplaySettings
-            title="Compact List Fields"
-            fields={jobCardSplitFields}
-            selectedFieldIds={selectedFieldIds}
-            maxFields={8}
-            onChange={setSelectedFieldIds}
-          />
-        </div>
+    <CatalogueSplitViewShell
+      rows={rows}
+      fields={jobCardSplitFields}
+      selectedFieldIds={selectedFieldIds}
+      onSelectedFieldIdsChange={setSelectedFieldIds}
+      activeItemId={selectedItem?.id ?? null}
+      onSelectItem={setSelectedId}
+      maxFields={8}
+      listLabel="Job card compact list"
+    >
 
-        {rows.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setSelectedId(item.id)}
-            className={cn('catalogue-split-view__item', selectedItem?.id === item.id && 'catalogue-split-view__item--active')}
-            aria-pressed={selectedItem?.id === item.id}
-          >
-            <span className="catalogue-split-view__field-grid">
-              {selectedFields.map((field) => (
-                <span key={field.id} className="catalogue-split-view__field-row">
-                  <span className="catalogue-split-view__field-label">{field.label}</span>
-                  <span className={cn('catalogue-split-view__field-value', field.id === 'number' && 'catalogue-split-view__field-value--title')}>
-                    {field.render(item)}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="catalogue-split-view__preview" aria-live="polite">
         {selectedItem ? (
           <>
             <div className="catalogue-split-view__preview-header">
@@ -1130,8 +985,7 @@ const CatalogueSplitView: React.FC<{
             <span>Select a Job Card to preview it here.</span>
           </div>
         )}
-      </div>
-    </div>
+    </CatalogueSplitViewShell>
   );
 };
 

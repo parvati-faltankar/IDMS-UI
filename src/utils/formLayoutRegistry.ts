@@ -26,8 +26,60 @@ const PURCHASE_REQUISITION_PRODUCT_COLUMNS = [
   column('remarks', 'Remarks'),
 ];
 
-const JOB_CARD_PRODUCT_COLUMNS = PURCHASE_REQUISITION_PRODUCT_COLUMNS.map((item) => ({ ...item }));
-const JOB_CARD_LABOUR_COLUMNS = JOB_CARD_PRODUCT_COLUMNS.map((item) => ({ ...item }));
+const JOB_CARD_PRODUCT_COLUMNS = [
+  column('productCode', 'Product Code', { locked: true }),
+  column('flags', 'Flags', { locked: true }),
+  column('productName', 'Product Name'),
+  column('description', 'Description'),
+  column('uom', 'UOM', { locked: true }),
+  column('hsnCode', 'HSN'),
+  column('serviceType', 'Service Type'),
+  column('technician', 'Technician'),
+  column('requestedQty', 'Requested Qty.', { locked: true }),
+  column('rate', 'Rate'),
+  column('discountPercent', 'Discount %'),
+  column('discountAmount', 'Discount Amount'),
+  column('taxableAmount', 'Taxable Amount'),
+  column('cgstPercent', 'CGST %'),
+  column('cgstAmount', 'CGST Amount'),
+  column('sgstPercent', 'SGST %'),
+  column('sgstAmount', 'SGST Amount'),
+  column('totalAmount', 'Total Amount'),
+  column('priority', 'Priority'),
+  column('requirementDate', 'Requirement Date'),
+  column('orderedQty', 'Issued Qty.', { locked: true }),
+  column('cancelledQty', 'Cancelled Qty.', { locked: true }),
+  column('pendingQty', 'Pending Qty.', { locked: true }),
+  column('status', 'Status'),
+  column('cancellationReason', 'Cancellation Reason'),
+  column('remarks', 'Remarks'),
+  column('action', 'Action', { locked: true }),
+];
+const JOB_CARD_LABOUR_COLUMNS = [
+  column('productCode', 'Labour Code', { locked: true }),
+  column('flags', 'Flags', { locked: true }),
+  column('productName', 'Labour Name'),
+  column('description', 'Description'),
+  column('sacCode', 'SAC'),
+  column('serviceType', 'Service Type'),
+  column('technician', 'Technician'),
+  column('requestedQty', 'Units', { locked: true }),
+  column('rate', 'Rate'),
+  column('startedAt', 'Start Date & Time'),
+  column('endedAt', 'End Date & Time'),
+  column('discountPercent', 'Discount %'),
+  column('discountAmount', 'Discount Amount'),
+  column('taxableAmount', 'Taxable Amount'),
+  column('cgstPercent', 'CGST %'),
+  column('cgstAmount', 'CGST Amount'),
+  column('sgstPercent', 'SGST %'),
+  column('sgstAmount', 'SGST Amount'),
+  column('totalAmount', 'Total Amount'),
+  column('uom', 'UOM', { locked: true }),
+  column('cancellationReason', 'Cancellation Reason'),
+  column('remarks', 'Remarks'),
+  column('action', 'Action', { locked: true }),
+];
 const PURCHASE_ORDER_PRODUCT_COLUMNS = [
   column('action', 'Action', { locked: true }),
   column('productCode', 'Product Code', { locked: true }),
@@ -196,19 +248,67 @@ export const PURCHASE_REQUISITION_LAYOUT: FormLayoutConfig = {
 
 export const JOB_CARD_LAYOUT: FormLayoutConfig = {
   formId: 'job-card-create',
-  version: 2,
+  version: 6,
   tabPlacement: 'header',
   tabs: [
-    { id: 'general', label: 'General Details', sectionIds: ['job-card-details'] },
-    { id: 'product', label: 'Product Details', sectionIds: ['job-card-product-lines', 'job-card-labour-lines'] },
-    { id: 'additional', label: 'Additional Details', sectionIds: ['job-card-attachments-notes'] },
+    {
+      id: 'general',
+      label: 'Identity Details',
+      sectionIds: [
+        'job-card-service-odometer',
+        'job-card-accident-insurance',
+        'job-card-delivery-commitment',
+        'job-card-work-allocation',
+        'job-card-pickup-dropoff',
+      ],
+    },
+    { id: 'product', label: 'Parts & Labour', sectionIds: ['job-card-product-lines', 'job-card-labour-lines'] },
+    { id: 'additional', label: 'Warranty & More', sectionIds: ['job-card-attachments-notes'] },
+    { id: 'approvals', label: 'Approvals', sectionIds: ['job-card-approvals-placeholder'] },
   ],
   sections: {
-    'job-card-details': {
-      id: 'job-card-details',
-      label: 'Job Card Details',
-      fieldsPerRow: 3,
-      fieldIds: ['department', 'supplier', 'priority', 'requirementDate', 'validTillDate', 'referenceNumber', 'remarks'],
+    'job-card-service-odometer': {
+      id: 'job-card-service-odometer',
+      label: 'Service & Odometer',
+      fieldsPerRow: 4,
+      fieldIds: ['odometerReading', 'serviceType'],
+    },
+    'job-card-accident-insurance': {
+      id: 'job-card-accident-insurance',
+      label: 'Accident / Insurance Details',
+      fieldsPerRow: 4,
+      fieldIds: [
+        'insuranceCompany',
+        'policyNumber',
+        'claimNumber',
+        'surveyorName',
+        'surveyorContactNumber',
+        'claimApprovalStatus',
+      ],
+    },
+    'job-card-delivery-commitment': {
+      id: 'job-card-delivery-commitment',
+      label: 'Delivery Commitment',
+      fieldsPerRow: 4,
+      fieldIds: ['estimatedDeliveryAt', 'promisedDeliveryAt'],
+    },
+    'job-card-work-allocation': {
+      id: 'job-card-work-allocation',
+      label: 'Work Allocation',
+      fieldsPerRow: 4,
+      fieldIds: ['serviceAdvisorAssigned', 'floorSupervisorAssigned', 'technicianAssigned', 'finalInspectorAssigned'],
+    },
+    'job-card-pickup-dropoff': {
+      id: 'job-card-pickup-dropoff',
+      label: 'Pickup & Drop-off',
+      fieldsPerRow: 4,
+      fieldIds: ['tripType', 'estimatedTripDistanceKm', 'tripPrice'],
+    },
+    'job-card-approvals-placeholder': {
+      id: 'job-card-approvals-placeholder',
+      label: 'Approvals',
+      fieldsPerRow: 1,
+      fieldIds: ['approvalsPlaceholder'],
     },
     'job-card-product-lines': {
       id: 'job-card-product-lines',
@@ -266,13 +366,24 @@ export const purchaseRequisitionFieldLabels: Record<string, string> = {
 };
 
 export const jobCardFieldLabels: Record<string, string> = {
-  department: 'Department',
-  supplier: 'Supplier',
-  priority: 'Priority',
-  requirementDate: 'Requirement Date',
-  validTillDate: 'Valid Till Date',
-  referenceNumber: 'Reference Number',
-  remarks: 'Remarks',
+  odometerReading: 'Odometer Reading',
+  serviceType: 'Service Type',
+  insuranceCompany: 'Insurance Company',
+  policyNumber: 'Policy Number',
+  claimNumber: 'Claim Number',
+  surveyorName: 'Surveyor Name',
+  surveyorContactNumber: 'Surveyor Contact Number',
+  claimApprovalStatus: 'Claim Approval Status',
+  estimatedDeliveryAt: 'Estimated Delivery Date & Time',
+  promisedDeliveryAt: 'Promised Delivery Date & Time',
+  serviceAdvisorAssigned: 'Service Advisor',
+  floorSupervisorAssigned: 'Floor Supervisor',
+  technicianAssigned: 'Technician',
+  finalInspectorAssigned: 'Final Inspector',
+  tripType: 'Trip Type',
+  estimatedTripDistanceKm: 'Estimated Distance',
+  tripPrice: 'Trip Price',
+  approvalsPlaceholder: 'Approvals',
   productGrid: 'Part Details Grid',
   labourGrid: 'Labour Details Grid',
   attachments: 'Attachments And Notes',
@@ -599,6 +710,99 @@ const DELIVERY_LAYOUT = withGrids(buildLayout('delivery-create', [
   productGrid: { label: 'Product Details Columns', columns: SALE_INVOICE_PRODUCT_COLUMNS },
 });
 
+/*
+ * Vehicle Inspection mirrors the Job Card create form. Kept as its own layout so
+ * changing one form never shifts the other.
+ */
+export const VEHICLE_INSPECTION_LAYOUT: FormLayoutConfig = {
+  formId: 'vehicle-inspection-create',
+  version: 6,
+  tabPlacement: 'header',
+  tabs: [
+    {
+      id: 'general',
+      label: 'Identity Details',
+      sectionIds: [
+        'vehicle-inspection-service-odometer',
+        'vehicle-inspection-accident-insurance',
+        'vehicle-inspection-pickup-dropoff',
+      ],
+    },
+    { id: 'vehicle-condition', label: 'Vehicle Condition', sectionIds: ['vehicle-inspection-vehicle-condition'] },
+    { id: 'maintenance-check', label: 'Maintenance & Check', sectionIds: ['vehicle-inspection-maintenance-check'] },
+    { id: 'additional-jobs', label: 'Additional Jobs', sectionIds: ['vehicle-inspection-additional-jobs'] },
+  ],
+  sections: {
+    'vehicle-inspection-service-odometer': {
+      id: 'vehicle-inspection-service-odometer',
+      label: 'Service & Odometer',
+      fieldsPerRow: 4,
+      fieldIds: ['odometerReading', 'serviceType'],
+    },
+    'vehicle-inspection-accident-insurance': {
+      id: 'vehicle-inspection-accident-insurance',
+      label: 'Accident / Insurance Details',
+      fieldsPerRow: 4,
+      fieldIds: [
+        'insuranceCompany',
+        'policyNumber',
+        'claimNumber',
+        'surveyorName',
+        'surveyorContactNumber',
+        'claimApprovalStatus',
+      ],
+    },
+    'vehicle-inspection-pickup-dropoff': {
+      id: 'vehicle-inspection-pickup-dropoff',
+      label: 'Pickup & Drop-off',
+      fieldsPerRow: 4,
+      fieldIds: ['tripType', 'estimatedTripDistanceKm', 'tripPrice'],
+    },
+    'vehicle-inspection-vehicle-condition': {
+      id: 'vehicle-inspection-vehicle-condition',
+      label: 'Vehicle Condition',
+      fieldsPerRow: 1,
+      fieldIds: ['fuelLevelAtIntake', 'customerBelongings'],
+    },
+    'vehicle-inspection-maintenance-check': {
+      id: 'vehicle-inspection-maintenance-check',
+      label: 'Maintenance & Check',
+      fieldsPerRow: 1,
+      fieldIds: ['maintenanceCheckPlaceholder'],
+    },
+    'vehicle-inspection-additional-jobs': {
+      id: 'vehicle-inspection-additional-jobs',
+      label: 'Additional Jobs',
+      fieldsPerRow: 1,
+      fieldIds: ['additionalJobsPlaceholder'],
+    },
+  },
+};
+
+export const vehicleInspectionFieldLabels: Record<string, string> = {
+  odometerReading: 'Odometer Reading',
+  serviceType: 'Service Type',
+  insuranceCompany: 'Insurance Company',
+  policyNumber: 'Policy Number',
+  claimNumber: 'Claim Number',
+  surveyorName: 'Surveyor Name',
+  surveyorContactNumber: 'Surveyor Contact Number',
+  claimApprovalStatus: 'Claim Approval Status',
+  estimatedDeliveryAt: 'Estimated Delivery Date & Time',
+  promisedDeliveryAt: 'Promised Delivery Date & Time',
+  serviceAdvisorAssigned: 'Service Advisor',
+  floorSupervisorAssigned: 'Floor Supervisor',
+  technicianAssigned: 'Technician',
+  finalInspectorAssigned: 'Final Inspector',
+  tripType: 'Trip Type',
+  estimatedTripDistanceKm: 'Estimated Distance',
+  tripPrice: 'Trip Price',
+  approvalsPlaceholder: 'Approvals',
+  productGrid: 'Part Details Grid',
+  labourGrid: 'Labour Details Grid',
+  attachments: 'Attachments And Notes',
+};
+
 export const formLayoutRegistry: FormLayoutRegistryItem[] = [
   {
     id: 'purchase-requisition-create',
@@ -616,6 +820,15 @@ export const formLayoutRegistry: FormLayoutRegistryItem[] = [
     route: '#/job-card/new',
     defaultConfig: JOB_CARD_LAYOUT,
     fieldLabels: jobCardFieldLabels,
+    configurable: true,
+  },
+  {
+    id: 'vehicle-inspection-create',
+    formName: 'Vehicle Inspection Create',
+    moduleName: 'Services',
+    route: '#/vehicle-inspection/new',
+    defaultConfig: VEHICLE_INSPECTION_LAYOUT,
+    fieldLabels: vehicleInspectionFieldLabels,
     configurable: true,
   },
   {

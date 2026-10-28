@@ -1,13 +1,17 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { CheckCircle2, ChevronRight, Copy, Eye, Plus, Trash2, Upload, FileText, PencilLine, GripVertical, RotateCcw, Save, X } from 'lucide-react';
+import Tooltip from '@mui/material/Tooltip';
+import { Activity, AlertTriangle, CalendarClock, Car, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock, Copy, Download, Eye, FileCheck, Flag, Link2, Mail, MapPin, MoreVertical, Package, Pause, Phone, Play, Plus, Receipt, Repeat, Search, Send, Settings, ShieldAlert, ShieldCheck, Sparkles, Trash2, Undo2, UserCheck, PencilLine, GripVertical, RotateCcw, Save, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import AppShell from '../../components/common/AppShell';
+import AttachmentsSection from '../../components/common/AttachmentsAndNotesSection';
 import AmountBreakdownDrawer from '../../components/common/AmountBreakdownDrawer';
 import CompactFormDialog from '../../components/common/CompactFormDialog';
 import ConfirmationDialog from '../../components/common/ConfirmationDialog';
 import FormLayoutPreviewOverlay from '../../components/common/FormLayoutPreviewOverlay';
 import GridColumnConfigurator from '../../components/common/GridColumnConfigurator';
 import GuidedTour, { type GuidedTourStep } from '../../components/common/GuidedTour';
+import SideDrawer from '../../components/common/SideDrawer';
 import SuccessSummaryDialog from '../../components/common/SuccessSummaryDialog';
 import { FormField, Input, Select, Textarea } from '../../components/common/FormControls';
 import EditableTransactionGrid from '../../components/common/EditableTransactionGrid';
@@ -17,10 +21,41 @@ import type { EditableGridAddRowContext, EditableGridBulkAction, EditableGridCel
 import StatusBadge from '../../components/common/StatusBadge';
 import { useDocumentPrint } from '../../print-builder/useDocumentPrint';
 import { JOB_CARD_LAYOUT, jobCardFieldLabels } from '../../utils/formLayoutRegistry';
-import type { JobCardDocument } from './jobCardCatalogueData';
+import {
+  JOB_CARD_LIFECYCLE_STAGES,
+  JOB_CARD_PRIORITY_REASON_OPTIONS,
+  type FutureAdviseItem,
+  type HexUpdateInfo,
+  type JobCardDocument,
+  type JobCardLifecycleEntry,
+  type JobCardPriorityDelayReason,
+  type JobCardPriorityReason,
+  type VasActiveContractItem,
+  type VasOfferItem,
+  type VasRenewalItem,
+} from './jobCardCatalogueData';
 import { JOB_CARD_INTAKE_DRAFT_STORAGE_KEY, type JobCardIntakeDraft } from './jobCardIntakeData';
+import {
+  formatCustomerProfileAmount,
+  getAdvisorContinuity,
+  getCoverageState,
+  getCustomerProfileForJobCard,
+  getRepeatVisitMatch,
+  getUpsellOpportunities,
+  getVehicleRecalls,
+  getVehicleStatusPresentation,
+  type RecallPartAction,
+  type RepeatVisitInfo,
+  type VehicleRecall,
+} from './customerProfileData';
+import { RepeatVisitPopover } from './RepeatVisitPopover';
+import { HexUpdatePopover } from './HexUpdatePopover';
+import { PriorityReasonPopover } from './PriorityReasonPopover';
+import { PriorityDelayReasonPopover } from './PriorityDelayReasonPopover';
+import { RecallDeclineReasonPopover } from './RecallDeclineReasonPopover';
+import { ValueAddServicesPopover } from './ValueAddServicesPopover';
 import { cn } from '../../utils/classNames';
-import { formatDate, formatDateTime } from '../../utils/dateFormat'
+import { formatDate, formatDateTime, formatDurationShort, getElapsedSinceLabel, getPromiseDueStatus } from '../../utils/dateFormat'
 import {
   loadDraftFormLayoutConfig,
   loadPublishedFormLayoutConfig,
@@ -57,6 +92,19 @@ interface LineItem {
   cancelledQty: string;
   cancellationReason: string;
   remarks: string;
+  serviceType?: string;
+  technician?: string;
+  discountPercent?: string;
+  recallCampaignReference?: string;
+  repeatVisitReference?: string;
+  labourStatus?: '' | 'Awaiting' | 'Started' | 'Paused' | 'Completed';
+  pauseReason?: string;
+  pauseRemarks?: string;
+  startedAt?: string;
+  endedAt?: string;
+  isAutofilled?: boolean;
+  isOutsideLabour?: boolean;
+  recallPartAction?: RecallPartAction;
 }
 
 interface JobCardData {
@@ -88,6 +136,8 @@ interface JobCardData {
   customerName?: string;
   vehicleRegistration?: string;
   vehicleModel?: string;
+  vehicleVariant?: string;
+  vehicleColor?: string;
   vehicleVin?: string;
   vehicleEngineNumber?: string;
   vehicleMobileNumber?: string;
@@ -97,6 +147,37 @@ interface JobCardData {
   lastRecordedOdometer?: number;
   lastRecordedDate?: string;
   intakeSource?: JobCardIntakeDraft['source'];
+  approvalRequestedAt?: string;
+  recallCampaignReference?: string;
+  repeatVisitJobCardNumber?: string;
+  hexUpdateInfo?: HexUpdateInfo;
+  futureAdvise?: FutureAdviseItem[];
+  promisedAt?: string;
+  priorityFlaggedAt?: string;
+  priorityReason?: JobCardPriorityReason;
+  priorityDelayReason?: JobCardPriorityDelayReason;
+  vasRenewals?: VasRenewalItem[];
+  vasOffers?: VasOfferItem[];
+  vasActiveContracts?: VasActiveContractItem[];
+  recallDeclineReasons?: Record<string, string>;
+  odometerAnomalyResolution?: 'replaced' | 'flagged';
+  odometerReadingBeforeChange?: number;
+  odometerLifetimeDistance?: number;
+  estimatedDeliveryAt?: string;
+  promisedDeliveryAt?: string;
+  serviceAdvisorAssigned?: string;
+  technicianAssigned?: string;
+  finalInspectorAssigned?: string;
+  floorSupervisorAssigned?: string;
+  tripType?: 'Pickup' | 'Drop-off' | 'Both';
+  estimatedTripDistanceKm?: number;
+  insuranceCompany?: string;
+  policyNumber?: string;
+  claimNumber?: string;
+  surveyorName?: string;
+  surveyorContactNumber?: string;
+  claimApprovalStatus?: '' | 'Pending' | 'Approved' | 'Rejected';
+  lifecycleTimeline?: JobCardLifecycleEntry[];
 }
 
 interface LineValidationErrors {
@@ -107,6 +188,7 @@ interface LineValidationErrors {
   cancelledQty?: string;
   cancellationReason?: string;
   remarks?: string;
+  pauseReason?: string;
 }
 
 interface BulkEditDraft {
@@ -118,8 +200,28 @@ interface BulkEditDraft {
   remarks: string;
 }
 
-type EditableLineFieldName = keyof Pick<LineItem, 'productCode' | 'uom' | 'priority' | 'requirementDate' | 'requestedQty' | 'cancellationReason' | 'remarks'>;
+type EditableLineFieldName = keyof Pick<LineItem, 'productCode' | 'uom' | 'priority' | 'requirementDate' | 'requestedQty' | 'cancellationReason' | 'remarks' | 'serviceType' | 'technician' | 'discountPercent' | 'labourStatus' | 'pauseReason' | 'pauseRemarks' | 'startedAt' | 'endedAt'>;
 type LineGridKey = 'part' | 'labour';
+type CustomerProfileTabId = 'overview' | 'contact' | 'vehicles' | 'history';
+
+const CUSTOMER_PROFILE_TABS: Array<{ id: CustomerProfileTabId; label: string; icon: LucideIcon }> = [
+  { id: 'overview', label: 'Overview', icon: Eye },
+  { id: 'contact', label: 'Contact', icon: Phone },
+  { id: 'vehicles', label: 'Vehicles', icon: Car },
+  { id: 'history', label: 'History', icon: Clock },
+];
+
+const RECALL_PART_ACTION_LABEL: Record<RecallPartAction, string> = {
+  'mandatory-replacement': 'Mandatory replacement',
+  'check-correct-with-replacement': 'Check & correct — replace if needed',
+  'check-correct-no-replacement': 'Check & correct — no replacement',
+};
+
+const RECALL_PART_ACTION_TONE: Record<RecallPartAction, 'ok' | 'warn' | 'danger'> = {
+  'mandatory-replacement': 'danger',
+  'check-correct-with-replacement': 'warn',
+  'check-correct-no-replacement': 'ok',
+};
 
 const JOB_CARD_LABOUR_SECTION_ID = 'job-card-labour-lines';
 
@@ -127,6 +229,19 @@ interface ProductOption {
   code: string;
   name: string;
   description: string;
+  uoms: string[];
+  hsnCode: string;
+  rate: string;
+  gstRate: number;
+  suggestedLabourCodes?: string[];
+}
+
+interface LabourOption {
+  code: string;
+  name: string;
+  sacCode: string;
+  rate: string;
+  gstRate: number;
   uoms: string[];
 }
 
@@ -148,6 +263,7 @@ const mockLineItems: LineItem[] = [
     cancelledQty: '0.00',
     cancellationReason: '',
     remarks: 'Premium quality, OEM certified',
+    recallCampaignReference: 'R-2026-014',
   },
   {
     id: 'line-2',
@@ -162,6 +278,7 @@ const mockLineItems: LineItem[] = [
     cancelledQty: '250.00',
     cancellationReason: 'Demand Reduced',
     remarks: 'ISO 16130:2 certified',
+    repeatVisitReference: 'JC-26-03918',
   },
   ...Array.from({ length: 58 }, (_, index): LineItem => {
     const rowNumber = index + 3;
@@ -217,20 +334,101 @@ const productOptions: ProductOption[] = [
     name: 'Industrial Bearing Assembly',
     description: 'Precision grade bearing assembly for conveyor equipment',
     uoms: ['Unit', 'Set'],
+    hsnCode: '8482',
+    rate: '450.00',
+    gstRate: 18,
+    suggestedLabourCodes: ['L-2001'],
   },
   {
     code: 'P-1002',
     name: 'Stainless Steel Fasteners Kit',
     description: 'Fasteners kit covering M10 to M20 sizes',
     uoms: ['Box', 'Unit'],
+    hsnCode: '7318',
+    rate: '120.00',
+    gstRate: 18,
+    suggestedLabourCodes: ['L-2004'],
   },
   {
     code: 'P-1003',
     name: 'Hydraulic Seal Pack',
     description: 'High-pressure seal pack for maintenance shutdowns',
     uoms: ['Pack', 'Unit'],
+    hsnCode: '4016',
+    rate: '210.00',
+    gstRate: 12,
+    suggestedLabourCodes: ['L-2005'],
+  },
+  // Recall parts — sourced from NEXON_RECALLS (customerProfileData.ts), added so the recall
+  // Accept flow's newly-created lines resolve to a real catalogue entry (code/UOM/rate) instead
+  // of a blank "Select product" cell and a ₹0.00 amount.
+  {
+    code: 'AB-44210',
+    name: 'Airbag inflator, driver side',
+    description: 'Recall replacement part — driver-side airbag inflator',
+    uoms: ['Unit'],
+    hsnCode: '8708',
+    rate: '3500.00',
+    gstRate: 28,
+  },
+  {
+    code: 'HC-2210',
+    name: 'Hydraulic hose clamp, front subframe',
+    description: 'Recall part — hydraulic brake hose clamp, front subframe mount',
+    uoms: ['Unit'],
+    hsnCode: '8708',
+    rate: '150.00',
+    gstRate: 18,
+  },
+  {
+    code: 'HC-2211',
+    name: 'Hydraulic hose clamp, rear subframe',
+    description: 'Recall part — hydraulic brake hose clamp, rear subframe mount',
+    uoms: ['Unit'],
+    hsnCode: '8708',
+    rate: '150.00',
+    gstRate: 18,
+  },
+  {
+    code: 'FC-7790',
+    name: 'Fuel filler cap seal',
+    description: 'Recall part — fuel filler cap seal',
+    uoms: ['Unit'],
+    hsnCode: '8708',
+    rate: '80.00',
+    gstRate: 18,
   },
 ];
+
+const labourOptions: LabourOption[] = [
+  { code: 'L-2001', name: 'Wheel Alignment & Balancing', sacCode: '998714', rate: '350.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  { code: 'L-2002', name: 'Engine Diagnostic Check', sacCode: '998714', rate: '500.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  { code: 'L-2003', name: 'Brake System Repair Labour', sacCode: '998714', rate: '400.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  { code: 'L-2004', name: 'General Service Labour', sacCode: '998714', rate: '600.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  { code: 'L-2005', name: 'Hydraulic System Repair Labour', sacCode: '998713', rate: '800.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  // Recall labour — sourced from NEXON_RECALLS (customerProfileData.ts), see the productOptions
+  // comment above for why these entries exist.
+  { code: 'L-4471', name: 'Airbag inflator inspection and replacement', sacCode: '998714', rate: '600.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  { code: 'L-4488', name: 'Hose clamp torque recheck', sacCode: '998714', rate: '400.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+  { code: 'L-4502', name: 'Fuel filler cap seal inspection and replacement', sacCode: '998714', rate: '400.00', gstRate: 18, uoms: ['Hour', 'Job'] },
+];
+
+// Labour operations that require sending the vehicle to an outside specialist vendor,
+// rather than being completed in-house.
+const OUTSIDE_LABOUR_CODES = new Set(['L-2005']);
+
+// Mock value for this iteration — would be sourced from an admin-configurable business setting in a future pass.
+const PRIORITY_JOB_CARD_SLA_HOURS = 2;
+
+const JOB_CARD_SERVICE_TYPE_LABOUR_MAP: Record<string, string[]> = {
+  'General Service': ['L-2004'],
+  'Running Repair': ['L-2002', 'L-2003'],
+  'Free Service': ['L-2004'],
+  'Scheduled Service': ['L-2001', 'L-2004'],
+  'Accident / Insurance': ['L-2005'],
+  'Recall Campaign': ['L-2002'],
+  'Pre-delivery Inspection': ['L-2002'],
+};
 
 const linePriorityOptions = [
   { value: '', label: 'Select priority' },
@@ -257,6 +455,20 @@ const cancellationReasonOptions = [
   { value: 'Requirement Withdrawn', label: 'Requirement Withdrawn' },
 ];
 
+const pauseReasonOptions = [
+  { value: '', label: 'Select reason' },
+  { value: 'Awaiting Parts', label: 'Awaiting Parts' },
+  { value: 'Awaiting Customer Approval', label: 'Awaiting Customer Approval' },
+  { value: 'Technician Reassigned', label: 'Technician Reassigned' },
+  { value: 'Bay Unavailable', label: 'Bay Unavailable' },
+];
+
+type LabourStatus = 'Awaiting' | 'Started' | 'Paused' | 'Completed';
+
+function getLabourFilterStatus(line: LineItem): LabourStatus {
+  return line.labourStatus ? line.labourStatus : 'Awaiting';
+}
+
 const prFieldLabels: Record<string, string> = {
   documentNumber: 'Document Number',
   documentDate: 'Document Date',
@@ -264,19 +476,24 @@ const prFieldLabels: Record<string, string> = {
   status: 'Status',
   createdBy: 'Created By',
   createdOn: 'Created On',
-  department: 'Department',
-  supplier: 'Supplier',
-  priority: 'Priority',
-  requirementDate: 'Requirement Date',
-  validTillDate: 'Valid Till Date',
-  referenceNumber: 'Reference Number',
-  remarks: 'Remarks',
+  odometerReading: 'Odometer Reading',
+  serviceType: 'Service Type',
+  estimatedDeliveryAt: 'Estimated Delivery Date & Time',
+  promisedDeliveryAt: 'Promised Delivery Date & Time',
+  serviceAdvisorAssigned: 'Service Advisor',
+  floorSupervisorAssigned: 'Floor Supervisor',
+  technicianAssigned: 'Technician',
+  finalInspectorAssigned: 'Final Inspector',
+  tripType: 'Trip Type',
+  estimatedTripDistanceKm: 'Estimated Distance',
+  tripPrice: 'Trip Price',
+  approvalsPlaceholder: 'Approvals',
   productGrid: 'Part Details Grid',
   labourGrid: 'Labour Details Grid',
   attachments: 'Attachments And Notes',
 };
 
-const widePrFieldIds = new Set(['remarks', 'productGrid', 'labourGrid', 'attachments']);
+const widePrFieldIds = new Set(['productGrid', 'labourGrid', 'attachments', 'approvalsPlaceholder']);
 
 type LayoutDragPayload = {
   type: 'field' | 'section' | 'tab';
@@ -292,16 +509,16 @@ type LayoutDialogState =
 
 const jobCardCreateTourSteps: GuidedTourStep[] = [
   {
-    id: 'supplier',
-    target: '[data-tour="job-card-supplier-field"]',
-    title: 'Choose the supplier',
-    body: 'Use the supplier field when the requester already knows the preferred supplier for this Job Card.',
+    id: 'odometer',
+    target: '[data-tour="job-card-odometer-field"]',
+    title: 'Confirm the odometer reading',
+    body: 'The reading captured at intake is pre-filled here — adjust it if needed, and the same lower-than-recorded checks apply.',
   },
   {
-    id: 'priority',
-    target: '[data-tour="job-card-priority-field"]',
-    title: 'Set priority and dates',
-    body: 'Priority and requirement dates help teams understand urgency and plan fulfilment.',
+    id: 'work-allocation',
+    target: '[data-tour="job-card-work-allocation-field"]',
+    title: 'Assign the team',
+    body: 'Assign the service advisor, floor supervisor, technician, and final inspector responsible for this Job Card.',
   },
   {
     id: 'product-grid',
@@ -356,8 +573,85 @@ function getProductOption(code: string): ProductOption | undefined {
   return productOptions.find((product) => product.code === code);
 }
 
+function getLabourOption(code: string): LabourOption | undefined {
+  return labourOptions.find((labour) => labour.code === code);
+}
+
+function getRateCatalogEntry(code: string): { rate: string; gstRate: number } | undefined {
+  return getProductOption(code) ?? getLabourOption(code);
+}
+
 function getPendingQty(line: LineItem): number {
   return parseDecimal(line.requestedQty) - parseDecimal(line.orderedQty) - parseDecimal(line.cancelledQty);
+}
+
+function getLineRate(line: LineItem): number {
+  return parseDecimal(getRateCatalogEntry(line.productCode)?.rate ?? '');
+}
+
+function getLineGstRate(line: LineItem): number {
+  return getRateCatalogEntry(line.productCode)?.gstRate ?? 0;
+}
+
+function getLineBaseAmount(line: LineItem): number {
+  return parseDecimal(line.requestedQty) * getLineRate(line);
+}
+
+function getLineDiscountAmount(line: LineItem): number {
+  const percent = Math.min(100, Math.max(0, parseDecimal(line.discountPercent ?? '')));
+  return getLineBaseAmount(line) * (percent / 100);
+}
+
+function getLineTaxableAmount(line: LineItem): number {
+  return Math.max(getLineBaseAmount(line) - getLineDiscountAmount(line), 0);
+}
+
+function getLineCgstPercent(line: LineItem): number {
+  return getLineGstRate(line) / 2;
+}
+
+function getLineSgstPercent(line: LineItem): number {
+  return getLineGstRate(line) / 2;
+}
+
+function getLineCgstAmount(line: LineItem): number {
+  return (getLineTaxableAmount(line) * getLineCgstPercent(line)) / 100;
+}
+
+function getLineSgstAmount(line: LineItem): number {
+  return (getLineTaxableAmount(line) * getLineSgstPercent(line)) / 100;
+}
+
+function getLineTotalAmount(line: LineItem): number {
+  return getLineTaxableAmount(line) + getLineCgstAmount(line) + getLineSgstAmount(line);
+}
+
+function toDateTimeLocalString(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function applyLabourStatusTransition(
+  line: LineItem,
+  nextStatus: NonNullable<LineItem['labourStatus']>,
+  nowLocal: string
+): LineItem {
+  const next: LineItem = { ...line, labourStatus: nextStatus };
+
+  if (nextStatus === 'Started') {
+    if (!next.startedAt) {
+      next.startedAt = nowLocal;
+    }
+    if (line.labourStatus === 'Completed') {
+      next.endedAt = '';
+    }
+  }
+
+  if (nextStatus === 'Completed' && !next.endedAt) {
+    next.endedAt = nowLocal;
+  }
+
+  return next;
 }
 
 function getLineStatus(line: LineItem): 'Open' | 'Partially Cancelled' | 'Partially Ordered' | 'Fully Ordered' | 'Cancelled' {
@@ -418,7 +712,15 @@ function isBlankDraftLine(line: LineItem): boolean {
     parseDecimal(line.orderedQty) === 0 &&
     parseDecimal(line.cancelledQty) === 0 &&
     line.cancellationReason === '' &&
-    line.remarks === ''
+    line.remarks === '' &&
+    !line.serviceType &&
+    !line.technician &&
+    !line.discountPercent &&
+    !line.labourStatus &&
+    !line.startedAt &&
+    !line.endedAt &&
+    !line.pauseReason &&
+    !line.pauseRemarks
   );
 }
 
@@ -491,11 +793,26 @@ function getHeaderStatusLabel(status: JobCardData['status']): string {
   }
 }
 
+function getJobCardLifecycleProgress(entries: JobCardLifecycleEntry[] | undefined) {
+  const entryByStage = new Map((entries ?? []).map((entry) => [entry.stage, entry]));
+  let currentStageIndex = -1;
+  JOB_CARD_LIFECYCLE_STAGES.forEach((stage, index) => {
+    if (entryByStage.has(stage)) {
+      currentStageIndex = index;
+    }
+  });
+  const hasAnyStage = currentStageIndex >= 0;
+  const isJourneyComplete = hasAnyStage && JOB_CARD_LIFECYCLE_STAGES[currentStageIndex] === 'Delivered';
+
+  return { entryByStage, currentStageIndex, hasAnyStage, isJourneyComplete };
+}
+
 // ============================================================================
 // LINE ITEMS TABLE
 // ============================================================================
 
 const LineItemsSection: React.FC<{
+  variant: 'part' | 'labour';
   gridId: string;
   title: string;
   lineLabel: string;
@@ -504,6 +821,7 @@ const LineItemsSection: React.FC<{
   selectionAriaLabel: string;
   productCodeDataTour?: string;
   requestedQtyDataTour?: string;
+  headerActions?: React.ReactNode;
   mobileEditorTitle: (line: LineItem, index: number) => string;
   items: LineItem[];
   lineErrors: Record<string, LineValidationErrors>;
@@ -526,7 +844,10 @@ const LineItemsSection: React.FC<{
     fieldName: EditableLineFieldName
   ) => (element: EditableGridCellElement | null) => void;
   gridColumns: FormLayoutGridColumn[];
+  getRowSelectable?: (line: LineItem) => boolean;
+  isRowDeletable?: (line: LineItem) => boolean;
 }> = ({
+  variant,
   gridId,
   title,
   lineLabel,
@@ -535,6 +856,7 @@ const LineItemsSection: React.FC<{
   selectionAriaLabel,
   productCodeDataTour,
   requestedQtyDataTour,
+  headerActions,
   mobileEditorTitle,
   items,
   lineErrors,
@@ -554,36 +876,49 @@ const LineItemsSection: React.FC<{
   isLineComplete,
   setFieldRef,
   gridColumns,
+  getRowSelectable,
+  isRowDeletable,
 }) => {
   const totalRequestedQty = items.reduce((sum, item) => sum + parseDecimal(item.requestedQty), 0);
   const totalOrderedQty = items.reduce((sum, item) => sum + parseDecimal(item.orderedQty), 0);
   const totalCancelledQty = items.reduce((sum, item) => sum + parseDecimal(item.cancelledQty), 0);
   const totalPendingQty = items.reduce((sum, item) => sum + Math.max(getPendingQty(item), 0), 0);
+  const totalTaxableAmount = items.reduce((sum, item) => sum + getLineTaxableAmount(item), 0);
+  const totalAmount = items.reduce((sum, item) => sum + getLineTotalAmount(item), 0);
 
-  const bulkActions = useMemo<EditableGridBulkAction<LineItem>[]>(() => [
-    {
-      id: 'bulk-edit',
-      label: 'Bulk edit',
-      icon: <PencilLine size={14} aria-hidden="true" />,
-      tone: 'primary',
-      onAction: onOpenBulkEdit,
-    },
-    {
-      id: 'duplicate',
-      label: 'Duplicate',
-      icon: <Copy size={14} aria-hidden="true" />,
-      onAction: onBulkDuplicateLines,
-    },
-    {
-      id: 'delete',
-      label: 'Delete',
-      icon: <Trash2 size={14} aria-hidden="true" />,
-      tone: 'danger',
-      onAction: onBulkDeleteLines,
-    },
-  ], [onBulkDeleteLines, onBulkDuplicateLines, onOpenBulkEdit]);
+  const bulkActions = useMemo<EditableGridBulkAction<LineItem>[]>(() => {
+    const baseActions: EditableGridBulkAction<LineItem>[] = [
+      {
+        id: 'bulk-edit',
+        label: 'Bulk edit',
+        icon: <PencilLine size={14} aria-hidden="true" />,
+        tone: 'primary',
+        onAction: onOpenBulkEdit,
+      },
+      {
+        id: 'duplicate',
+        label: 'Duplicate',
+        icon: <Copy size={14} aria-hidden="true" />,
+        onAction: onBulkDuplicateLines,
+      },
+      {
+        id: 'delete',
+        label: 'Delete',
+        icon: <Trash2 size={14} aria-hidden="true" />,
+        tone: 'danger',
+        onAction: onBulkDeleteLines,
+      },
+    ];
 
-  const editableColumns = useMemo<EditableGridColumn<LineItem>[]>(() => [
+    if (variant !== 'labour') {
+      return baseActions;
+    }
+
+    return baseActions.filter((action) => action.id === 'bulk-edit');
+  }, [onBulkDeleteLines, onBulkDuplicateLines, onOpenBulkEdit, variant]);
+
+  const editableColumns = useMemo<EditableGridColumn<LineItem>[]>(() => {
+    const baseColumns: EditableGridColumn<LineItem>[] = [
     {
       id: 'productCode',
       label: 'Product Code',
@@ -598,16 +933,24 @@ const LineItemsSection: React.FC<{
       getValue: (line) => line.productCode,
       inputRef: (line, element) => setFieldRef(line.id, 'productCode')(element),
       dataTour: (_line, index) => index === 0 ? productCodeDataTour : undefined,
-      lookupTitle: 'Select Product',
-      searchPlaceholder: 'Search product code or name',
+      lookupTitle: variant === 'labour' ? 'Select Labour' : 'Select Product',
+      searchPlaceholder: variant === 'labour' ? 'Search labour code or name' : 'Search product code or name',
       searchable: true,
-      options: [
-        { value: '', label: 'Select product' },
-        ...productOptions.map((option) => ({
-          value: option.code,
-          label: `${option.code} - ${option.name}`,
-        })),
-      ],
+      options: variant === 'labour'
+        ? [
+            { value: '', label: 'Select labour' },
+            ...labourOptions.map((option) => ({
+              value: option.code,
+              label: `${option.code} - ${option.name}`,
+            })),
+          ]
+        : [
+            { value: '', label: 'Select product' },
+            ...productOptions.map((option) => ({
+              value: option.code,
+              label: `${option.code} - ${option.name}`,
+            })),
+          ],
       onChange: (line, value) => onFieldChange(line.id, 'productCode', value),
       onBlur: (line) => onLineBlur(line.id),
     },
@@ -643,10 +986,10 @@ const LineItemsSection: React.FC<{
       getValue: (line) => line.uom,
       inputRef: (line, element) => setFieldRef(line.id, 'uom')(element),
       options: (line) => {
-        const product = getProductOption(line.productCode);
+        const catalogEntry = variant === 'labour' ? getLabourOption(line.productCode) : getProductOption(line.productCode);
         return [
           { value: '', label: 'Select UOM' },
-          ...((product?.uoms ?? []).map((uom) => ({ value: uom, label: uom }))),
+          ...((catalogEntry?.uoms ?? []).map((uom) => ({ value: uom, label: uom }))),
         ];
       },
       onChange: (line, value) => onFieldChange(line.id, 'uom', value),
@@ -695,7 +1038,7 @@ const LineItemsSection: React.FC<{
     },
     {
       id: 'orderedQty',
-      label: 'Ordered Qty.',
+      label: variant === 'part' ? 'Issued Qty.' : 'Ordered Qty.',
       kind: 'computed',
       align: 'right',
       width: 148,
@@ -775,46 +1118,683 @@ const LineItemsSection: React.FC<{
       onChange: (line, value) => onFieldChange(line.id, 'remarks', value),
       onBlur: (line) => onLineBlur(line.id),
     },
-  ], [onFieldChange, onLineBlur, onNumericBlur, productCodeDataTour, requestedQtyDataTour, setFieldRef]);
+    ];
 
-  const gridViewPresets = useMemo<EditableGridViewPreset[]>(() => [
-    {
-      id: 'entry',
-      label: 'Entry',
-      columnIds: ['productCode', 'uom', 'requestedQty', 'requirementDate', 'priority', 'remarks'],
-      description: `Capture the required ${lineLabel.toLowerCase()} entry fields.`,
-    },
-    {
-      id: 'progress',
-      label: 'Progress',
-      columnIds: ['productCode', 'uom', 'requestedQty', 'orderedQty', 'cancelledQty', 'pendingQty', 'status', 'cancellationReason'],
-      description: 'Review fulfilment, cancellation, pending quantity, and line status.',
-    },
-    {
-      id: 'all',
-      label: 'All',
-      columnIds: editableColumns.map((column) => column.id),
-      description: `Show all layout-visible ${lineLabel.toLowerCase()} columns.`,
-    },
-  ], [editableColumns, lineLabel]);
+    const moneyFormat = (value: unknown) => formatDecimal(Number(value) || 0);
+    const percentFormat = (value: unknown) => `${formatDecimal(Number(value) || 0)}%`;
 
-  const mobileFieldGroups = useMemo<EditableGridMobileFieldGroup<LineItem>[]>(() => [
-    {
-      id: 'product',
-      label: 'Product',
-      columnIds: ['productCode', 'uom', 'productName', 'description'],
-    },
-    {
-      id: 'requirement',
-      label: 'Requirement',
-      columnIds: ['requestedQty', 'priority', 'requirementDate', 'remarks'],
-    },
-    {
-      id: 'progress',
-      label: 'Progress',
-      columnIds: ['orderedQty', 'cancelledQty', 'pendingQty', 'status', 'cancellationReason'],
-    },
-  ], []);
+    if (variant === 'labour') {
+      const labourBaseColumns = baseColumns.filter(
+        (column) => !['priority', 'requirementDate', 'orderedQty', 'cancelledQty', 'pendingQty', 'status'].includes(column.id)
+      );
+
+      return [
+        ...labourBaseColumns,
+        {
+          id: 'flags',
+          label: '',
+          kind: 'computed',
+          width: 40,
+          minWidth: 40,
+          locked: true,
+          pinned: 'left',
+          hideable: false,
+          readOnly: true,
+          getValue: () => '',
+          renderDisplay: (line) => {
+            const hasRecall = Boolean(line.recallCampaignReference);
+            const hasRepeat = Boolean(line.repeatVisitReference);
+            const hasAutofill = Boolean(line.isAutofilled);
+            if (!hasRecall && !hasRepeat && !hasAutofill) {
+              return null;
+            }
+            return (
+              <span className="job-card-line-flags">
+                {hasRecall && (
+                  <AlertTriangle
+                    size={14}
+                    className="job-card-line-flags__icon job-card-line-flags__icon--recall"
+                    title={`Recall ${line.recallCampaignReference}`}
+                    aria-label={`Recall ${line.recallCampaignReference}`}
+                  />
+                )}
+                {hasRepeat && (
+                  <RotateCcw
+                    size={14}
+                    className="job-card-line-flags__icon job-card-line-flags__icon--repeat"
+                    title={`Repeat visit ${line.repeatVisitReference}`}
+                    aria-label={`Repeat visit ${line.repeatVisitReference}`}
+                  />
+                )}
+                {hasAutofill && (
+                  <Sparkles
+                    size={14}
+                    className="job-card-line-flags__icon job-card-line-flags__icon--autofill"
+                    title="Added via Autofill"
+                    aria-label="Added via Autofill"
+                  />
+                )}
+              </span>
+            );
+          },
+        },
+        {
+          id: 'sacCode',
+          label: 'SAC',
+          kind: 'computed',
+          width: 110,
+          minWidth: 96,
+          readOnly: true,
+          getValue: (line) => getLabourOption(line.productCode)?.sacCode ?? '',
+        },
+        {
+          id: 'serviceType',
+          label: 'Service Type',
+          kind: 'select',
+          width: 176,
+          minWidth: 156,
+          getValue: (line) => line.serviceType ?? '',
+          inputRef: (line, element) => setFieldRef(line.id, 'serviceType')(element),
+          options: JOB_CARD_SERVICE_TYPE_OPTIONS,
+          onChange: (line, value) => onFieldChange(line.id, 'serviceType', value),
+          onBlur: (line) => onLineBlur(line.id),
+        },
+        {
+          id: 'technician',
+          label: 'Technician',
+          kind: 'select',
+          width: 196,
+          minWidth: 168,
+          getValue: (line) => line.technician ?? '',
+          inputRef: (line, element) => setFieldRef(line.id, 'technician')(element),
+          options: (line) => [
+            { value: '', label: 'Select technician' },
+            ...getJobCardStaffAssignment(JOB_CARD_TECHNICIAN_ROSTER, line.technician).options,
+          ],
+          onChange: (line, value) => onFieldChange(line.id, 'technician', value),
+          onBlur: (line) => onLineBlur(line.id),
+        },
+        {
+          id: 'rate',
+          label: 'Rate',
+          kind: 'computed',
+          align: 'right',
+          width: 120,
+          minWidth: 104,
+          readOnly: true,
+          className: 'editable-transaction-grid__control--number',
+          getValue: (line) => getLineRate(line),
+          format: moneyFormat,
+        },
+        {
+          id: 'startedAt',
+          label: 'Start Date & Time',
+          kind: 'date',
+          dateInputType: 'datetime-local',
+          width: 196,
+          minWidth: 176,
+          getValue: (line) => line.startedAt ?? '',
+          inputRef: (line, element) => setFieldRef(line.id, 'startedAt')(element),
+          onChange: (line, value) => onFieldChange(line.id, 'startedAt', value),
+          onBlur: (line) => onLineBlur(line.id),
+        },
+        {
+          id: 'endedAt',
+          label: 'End Date & Time',
+          kind: 'date',
+          dateInputType: 'datetime-local',
+          width: 196,
+          minWidth: 176,
+          getValue: (line) => line.endedAt ?? '',
+          inputRef: (line, element) => setFieldRef(line.id, 'endedAt')(element),
+          onChange: (line, value) => onFieldChange(line.id, 'endedAt', value),
+          onBlur: (line) => onLineBlur(line.id),
+        },
+        {
+          id: 'discountPercent',
+          label: 'Discount %',
+          kind: 'number',
+          align: 'right',
+          width: 128,
+          minWidth: 108,
+          placeholder: '0.00',
+          inputMode: 'decimal',
+          getValue: (line) => line.discountPercent ?? '',
+          inputRef: (line, element) => setFieldRef(line.id, 'discountPercent')(element),
+          onChange: (line, value) => onFieldChange(line.id, 'discountPercent', value),
+          onBlur: (line) => onLineBlur(line.id),
+        },
+        {
+          id: 'discountAmount',
+          label: 'Discount Amount',
+          kind: 'computed',
+          align: 'right',
+          width: 148,
+          minWidth: 124,
+          readOnly: true,
+          className: 'editable-transaction-grid__control--number',
+          getValue: (line) => getLineDiscountAmount(line),
+          format: moneyFormat,
+        },
+        {
+          id: 'taxableAmount',
+          label: 'Taxable Amount',
+          kind: 'computed',
+          align: 'right',
+          width: 148,
+          minWidth: 124,
+          readOnly: true,
+          className: 'editable-transaction-grid__control--number',
+          getValue: (line) => getLineTaxableAmount(line),
+          format: moneyFormat,
+        },
+        {
+          id: 'cgstPercent',
+          label: 'CGST %',
+          kind: 'computed',
+          align: 'right',
+          width: 108,
+          minWidth: 92,
+          readOnly: true,
+          getValue: (line) => getLineCgstPercent(line),
+          format: percentFormat,
+        },
+        {
+          id: 'cgstAmount',
+          label: 'CGST Amount',
+          kind: 'computed',
+          align: 'right',
+          width: 132,
+          minWidth: 112,
+          readOnly: true,
+          className: 'editable-transaction-grid__control--number',
+          getValue: (line) => getLineCgstAmount(line),
+          format: moneyFormat,
+        },
+        {
+          id: 'sgstPercent',
+          label: 'SGST %',
+          kind: 'computed',
+          align: 'right',
+          width: 108,
+          minWidth: 92,
+          readOnly: true,
+          getValue: (line) => getLineSgstPercent(line),
+          format: percentFormat,
+        },
+        {
+          id: 'sgstAmount',
+          label: 'SGST Amount',
+          kind: 'computed',
+          align: 'right',
+          width: 132,
+          minWidth: 112,
+          readOnly: true,
+          className: 'editable-transaction-grid__control--number',
+          getValue: (line) => getLineSgstAmount(line),
+          format: moneyFormat,
+        },
+        {
+          id: 'totalAmount',
+          label: 'Total Amount',
+          kind: 'computed',
+          align: 'right',
+          width: 148,
+          minWidth: 124,
+          readOnly: true,
+          className: 'editable-transaction-grid__control--number',
+          getValue: (line) => getLineTotalAmount(line),
+          format: moneyFormat,
+        },
+        {
+          id: 'action',
+          label: 'Action',
+          kind: 'computed',
+          width: 168,
+          minWidth: 148,
+          locked: true,
+          pinned: 'right',
+          hideable: false,
+          readOnly: true,
+          getValue: () => '',
+          renderDisplay: (line, context) => {
+            const currentStatus = line.labourStatus || 'Awaiting';
+            const setStatus = (nextStatus: NonNullable<LineItem['labourStatus']>) => {
+              onFieldChange(line.id, 'labourStatus', nextStatus);
+              onLineBlur(line.id);
+            };
+            const rowIndex = context.rowIndex;
+
+            return (
+              <div className="job-card-labour-status-control">
+                <div className="editable-transaction-grid__row-actions">
+                  {currentStatus === 'Awaiting' && (
+                    <Tooltip title="Start" arrow placement="top">
+                      <button
+                        type="button"
+                        className="editable-transaction-grid__icon-action editable-transaction-grid__icon-action--start"
+                        aria-label={`Start line ${rowIndex + 1}`}
+                        onClick={() => setStatus('Started')}
+                      >
+                        <Play size={14} aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                  )}
+                  {currentStatus === 'Started' && (
+                    <>
+                      <Tooltip title="Pause" arrow placement="top">
+                        <button
+                          type="button"
+                          className="editable-transaction-grid__icon-action editable-transaction-grid__icon-action--pause"
+                          aria-label={`Pause line ${rowIndex + 1}`}
+                          onClick={() => setStatus('Paused')}
+                        >
+                          <Pause size={14} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip title="Complete" arrow placement="top">
+                        <button
+                          type="button"
+                          className="editable-transaction-grid__icon-action editable-transaction-grid__icon-action--complete"
+                          aria-label={`Complete line ${rowIndex + 1}`}
+                          onClick={() => setStatus('Completed')}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                    </>
+                  )}
+                  {currentStatus === 'Paused' && (
+                    <>
+                      <Tooltip title="Resume" arrow placement="top">
+                        <button
+                          type="button"
+                          className="editable-transaction-grid__icon-action editable-transaction-grid__icon-action--start"
+                          aria-label={`Resume line ${rowIndex + 1}`}
+                          onClick={() => setStatus('Started')}
+                        >
+                          <Play size={14} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip title="Complete" arrow placement="top">
+                        <button
+                          type="button"
+                          className="editable-transaction-grid__icon-action editable-transaction-grid__icon-action--complete"
+                          aria-label={`Complete line ${rowIndex + 1}`}
+                          onClick={() => setStatus('Completed')}
+                        >
+                          <CheckCircle2 size={14} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
+                    </>
+                  )}
+                  {currentStatus === 'Completed' && (
+                    <Tooltip title="Reopen" arrow placement="top">
+                      <button
+                        type="button"
+                        className="editable-transaction-grid__icon-action"
+                        aria-label={`Reopen line ${rowIndex + 1}`}
+                        onClick={() => setStatus('Started')}
+                      >
+                        <Undo2 size={14} aria-hidden="true" />
+                      </button>
+                    </Tooltip>
+                  )}
+                  <Tooltip title="Delete line" arrow placement="top">
+                    <button
+                      type="button"
+                      className="editable-transaction-grid__icon-action editable-transaction-grid__delete"
+                      aria-label={`Delete line ${rowIndex + 1}`}
+                      onClick={() => onDeleteLine(line.id)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+                {currentStatus === 'Paused' && (
+                  <div className="job-card-labour-status-control__pause-fields">
+                    <select
+                      className="job-card-labour-status-control__pause-reason"
+                      value={line.pauseReason ?? ''}
+                      onChange={(event) => onFieldChange(line.id, 'pauseReason', event.target.value)}
+                      onBlur={() => onLineBlur(line.id)}
+                      aria-label="Pause reason"
+                    >
+                      {pauseReasonOptions.map((option) => (
+                        <option key={option.value || 'blank'} value={option.value}>
+                          {option.value ? option.label : 'Select pause reason'}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      className="job-card-labour-status-control__pause-remarks"
+                      placeholder="Pause remarks (optional)"
+                      maxLength={500}
+                      value={line.pauseRemarks ?? ''}
+                      onChange={(event) => onFieldChange(line.id, 'pauseRemarks', event.target.value.slice(0, 500))}
+                      onBlur={() => onLineBlur(line.id)}
+                      aria-label="Pause remarks"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          },
+        },
+      ];
+    }
+
+    return [
+      ...baseColumns,
+      {
+        id: 'flags',
+        label: '',
+        kind: 'computed',
+        width: 40,
+        minWidth: 40,
+        locked: true,
+        pinned: 'left',
+        hideable: false,
+        readOnly: true,
+        getValue: () => '',
+        renderDisplay: (line) => {
+          const hasRecall = Boolean(line.recallCampaignReference);
+          const hasRepeat = Boolean(line.repeatVisitReference);
+          if (!hasRecall && !hasRepeat) {
+            return null;
+          }
+          return (
+            <span className="job-card-line-flags">
+              {hasRecall && (
+                <AlertTriangle
+                  size={14}
+                  className="job-card-line-flags__icon job-card-line-flags__icon--recall"
+                  title={`Recall ${line.recallCampaignReference}`}
+                  aria-label={`Recall ${line.recallCampaignReference}`}
+                />
+              )}
+              {hasRepeat && (
+                <RotateCcw
+                  size={14}
+                  className="job-card-line-flags__icon job-card-line-flags__icon--repeat"
+                  title={`Repeat visit ${line.repeatVisitReference}`}
+                  aria-label={`Repeat visit ${line.repeatVisitReference}`}
+                />
+              )}
+            </span>
+          );
+        },
+      },
+      {
+        id: 'hsnCode',
+        label: 'HSN',
+        kind: 'computed',
+        width: 110,
+        minWidth: 96,
+        readOnly: true,
+        getValue: (line) => getProductOption(line.productCode)?.hsnCode ?? '',
+      },
+      {
+        id: 'serviceType',
+        label: 'Service Type',
+        kind: 'select',
+        width: 176,
+        minWidth: 156,
+        getValue: (line) => line.serviceType ?? '',
+        inputRef: (line, element) => setFieldRef(line.id, 'serviceType')(element),
+        options: JOB_CARD_SERVICE_TYPE_OPTIONS,
+        onChange: (line, value) => onFieldChange(line.id, 'serviceType', value),
+        onBlur: (line) => onLineBlur(line.id),
+      },
+      {
+        id: 'technician',
+        label: 'Technician',
+        kind: 'select',
+        width: 196,
+        minWidth: 168,
+        getValue: (line) => line.technician ?? '',
+        inputRef: (line, element) => setFieldRef(line.id, 'technician')(element),
+        options: (line) => [
+          { value: '', label: 'Select technician' },
+          ...getJobCardStaffAssignment(JOB_CARD_TECHNICIAN_ROSTER, line.technician).options,
+        ],
+        onChange: (line, value) => onFieldChange(line.id, 'technician', value),
+        onBlur: (line) => onLineBlur(line.id),
+      },
+      {
+        id: 'rate',
+        label: 'Rate',
+        kind: 'computed',
+        align: 'right',
+        width: 120,
+        minWidth: 104,
+        readOnly: true,
+        className: 'editable-transaction-grid__control--number',
+        getValue: (line) => getLineRate(line),
+        format: moneyFormat,
+      },
+      {
+        id: 'discountPercent',
+        label: 'Discount %',
+        kind: 'number',
+        align: 'right',
+        width: 128,
+        minWidth: 108,
+        placeholder: '0.00',
+        inputMode: 'decimal',
+        getValue: (line) => line.discountPercent ?? '',
+        inputRef: (line, element) => setFieldRef(line.id, 'discountPercent')(element),
+        onChange: (line, value) => onFieldChange(line.id, 'discountPercent', value),
+        onBlur: (line) => onLineBlur(line.id),
+      },
+      {
+        id: 'discountAmount',
+        label: 'Discount Amount',
+        kind: 'computed',
+        align: 'right',
+        width: 148,
+        minWidth: 124,
+        readOnly: true,
+        className: 'editable-transaction-grid__control--number',
+        getValue: (line) => getLineDiscountAmount(line),
+        format: moneyFormat,
+      },
+      {
+        id: 'taxableAmount',
+        label: 'Taxable Amount',
+        kind: 'computed',
+        align: 'right',
+        width: 148,
+        minWidth: 124,
+        readOnly: true,
+        className: 'editable-transaction-grid__control--number',
+        getValue: (line) => getLineTaxableAmount(line),
+        format: moneyFormat,
+      },
+      {
+        id: 'cgstPercent',
+        label: 'CGST %',
+        kind: 'computed',
+        align: 'right',
+        width: 108,
+        minWidth: 92,
+        readOnly: true,
+        getValue: (line) => getLineCgstPercent(line),
+        format: percentFormat,
+      },
+      {
+        id: 'cgstAmount',
+        label: 'CGST Amount',
+        kind: 'computed',
+        align: 'right',
+        width: 132,
+        minWidth: 112,
+        readOnly: true,
+        className: 'editable-transaction-grid__control--number',
+        getValue: (line) => getLineCgstAmount(line),
+        format: moneyFormat,
+      },
+      {
+        id: 'sgstPercent',
+        label: 'SGST %',
+        kind: 'computed',
+        align: 'right',
+        width: 108,
+        minWidth: 92,
+        readOnly: true,
+        getValue: (line) => getLineSgstPercent(line),
+        format: percentFormat,
+      },
+      {
+        id: 'sgstAmount',
+        label: 'SGST Amount',
+        kind: 'computed',
+        align: 'right',
+        width: 132,
+        minWidth: 112,
+        readOnly: true,
+        className: 'editable-transaction-grid__control--number',
+        getValue: (line) => getLineSgstAmount(line),
+        format: moneyFormat,
+      },
+      {
+        id: 'totalAmount',
+        label: 'Total Amount',
+        kind: 'computed',
+        align: 'right',
+        width: 148,
+        minWidth: 124,
+        readOnly: true,
+        className: 'editable-transaction-grid__control--number',
+        getValue: (line) => getLineTotalAmount(line),
+        format: moneyFormat,
+      },
+      {
+        id: 'action',
+        label: 'Action',
+        kind: 'actions',
+        width: 72,
+        minWidth: 72,
+        locked: true,
+        pinned: 'right',
+        hideable: false,
+      },
+    ];
+  }, [onDeleteLine, onFieldChange, onLineBlur, onNumericBlur, productCodeDataTour, requestedQtyDataTour, setFieldRef, variant]);
+
+  const gridViewPresets = useMemo<EditableGridViewPreset[]>(() => {
+    if (variant === 'labour') {
+      return [
+        {
+          id: 'entry',
+          label: 'Entry',
+          columnIds: ['flags', 'productCode', 'productName', 'sacCode', 'serviceType', 'technician', 'requestedQty', 'rate', 'action'],
+          description: 'Capture the labour operation, its assignment, and units.',
+        },
+        {
+          id: 'progress',
+          label: 'Progress',
+          columnIds: ['flags', 'productCode', 'productName', 'startedAt', 'endedAt', 'action'],
+          description: 'Track start, pause, and completion of each labour operation.',
+        },
+        {
+          id: 'discountAndTaxes',
+          label: 'Discount & Taxes',
+          columnIds: ['flags', 'productCode', 'productName', 'requestedQty', 'rate', 'discountAmount', 'discountPercent', 'taxableAmount', 'cgstPercent', 'cgstAmount', 'sgstPercent', 'sgstAmount', 'totalAmount', 'action'],
+          description: 'Review discount, taxable amount, and tax breakdown.',
+        },
+        {
+          id: 'all',
+          label: 'All',
+          columnIds: editableColumns.map((column) => column.id),
+          description: 'Show every labour-line column.',
+        },
+      ];
+    }
+
+    return [
+      {
+        id: 'entry',
+        label: 'Entry',
+        columnIds: ['flags', 'productCode', 'productName', 'uom', 'hsnCode', 'serviceType', 'technician', 'requestedQty', 'rate', 'action'],
+        description: 'Capture the part, its assignment, and the requested quantity.',
+      },
+      {
+        id: 'progress',
+        label: 'Progress',
+        columnIds: ['flags', 'productCode', 'productName', 'requestedQty', 'orderedQty', 'pendingQty', 'cancelledQty', 'action'],
+        description: 'Review issued, pending, and cancelled quantity.',
+      },
+      {
+        id: 'discountAndTaxes',
+        label: 'Discount & Taxes',
+        columnIds: ['flags', 'productCode', 'productName', 'requestedQty', 'rate', 'discountAmount', 'discountPercent', 'taxableAmount', 'cgstPercent', 'cgstAmount', 'sgstPercent', 'sgstAmount', 'totalAmount', 'action'],
+        description: 'Review discount, taxable amount, and tax breakdown.',
+      },
+      {
+        id: 'all',
+        label: 'All',
+        columnIds: editableColumns.map((column) => column.id),
+        description: 'Show every part-line column.',
+      },
+    ];
+  }, [editableColumns, lineLabel, variant]);
+
+  const mobileFieldGroups = useMemo<EditableGridMobileFieldGroup<LineItem>[]>(() => {
+    if (variant === 'labour') {
+      return [
+        {
+          id: 'identity',
+          label: 'Identity',
+          columnIds: ['productCode', 'flags', 'productName', 'description', 'sacCode'],
+        },
+        {
+          id: 'assignment',
+          label: 'Assignment',
+          columnIds: ['serviceType', 'technician', 'requestedQty'],
+        },
+        {
+          id: 'schedule',
+          label: 'Schedule',
+          columnIds: ['startedAt', 'endedAt', 'action'],
+        },
+        {
+          id: 'pricingAndTax',
+          label: 'Pricing & Tax',
+          columnIds: ['rate', 'discountPercent', 'discountAmount', 'taxableAmount', 'cgstPercent', 'cgstAmount', 'sgstPercent', 'sgstAmount', 'totalAmount'],
+        },
+      ];
+    }
+
+    return [
+      {
+        id: 'identity',
+        label: 'Identity',
+        columnIds: ['productCode', 'flags', 'productName', 'description', 'uom', 'hsnCode'],
+      },
+      {
+        id: 'assignment',
+        label: 'Assignment',
+        columnIds: ['serviceType', 'technician'],
+      },
+      {
+        id: 'requirement',
+        label: 'Requirement',
+        columnIds: ['requestedQty', 'priority', 'requirementDate', 'remarks'],
+      },
+      {
+        id: 'pricingAndTax',
+        label: 'Pricing & Tax',
+        columnIds: ['rate', 'discountPercent', 'discountAmount', 'taxableAmount', 'cgstPercent', 'cgstAmount', 'sgstPercent', 'sgstAmount', 'totalAmount'],
+      },
+      {
+        id: 'progress',
+        label: 'Progress',
+        columnIds: ['orderedQty', 'cancelledQty', 'pendingQty', 'status', 'cancellationReason'],
+      },
+    ];
+  }, [variant]);
 
   const renderedLayoutColumns = useMemo(
     () => gridColumns.filter((column) => column.key !== 'action'),
@@ -826,7 +1806,9 @@ const LineItemsSection: React.FC<{
     orderedQty: formatDecimal(totalOrderedQty),
     cancelledQty: formatDecimal(totalCancelledQty),
     pendingQty: formatDecimal(totalPendingQty),
-  }), [totalCancelledQty, totalOrderedQty, totalPendingQty, totalRequestedQty]);
+    taxableAmount: formatDecimal(totalTaxableAmount),
+    totalAmount: formatDecimal(totalAmount),
+  }), [totalAmount, totalCancelledQty, totalOrderedQty, totalPendingQty, totalRequestedQty, totalTaxableAmount]);
 
   return (
     <EditableTransactionGrid
@@ -834,6 +1816,7 @@ const LineItemsSection: React.FC<{
       title={title}
       lineCountLabel={String(items.length)}
       hideHeaderIdentity
+      headerActions={headerActions}
       primaryActionLabel="Add line"
       rows={items}
       columns={editableColumns}
@@ -844,7 +1827,9 @@ const LineItemsSection: React.FC<{
         selectedRowIds: selectedLineIds,
         onSelectionChange: (nextIds) => onSelectedLineIdsChange(nextIds),
         ariaLabel: selectionAriaLabel,
+        getRowSelectable,
       }}
+      isRowDeletable={isRowDeletable}
       bulkActions={bulkActions}
       selectionColumnLabel={selectionAriaLabel}
       layoutColumns={renderedLayoutColumns}
@@ -858,12 +1843,14 @@ const LineItemsSection: React.FC<{
         presentation: 'compact-inline',
         stickyAddAction: true,
         stickyActionOffset: 'var(--create-pr-mobile-grid-action-offset, 0px)',
-        inlineFieldIds: ['productCode', 'uom', 'requestedQty', 'requirementDate', 'priority', 'remarks'],
+        inlineFieldIds: variant === 'part'
+          ? ['productCode', 'uom', 'requestedQty', 'rate', 'totalAmount']
+          : ['productCode', 'labourStatus', 'requestedQty', 'rate', 'totalAmount'],
         showIssueSummary: true,
         editorPresentation: 'accordions',
         editorAccordionDefaults: {
-          newRowOpenGroupIds: ['product'],
-          existingRowOpenGroupIds: ['product'],
+          newRowOpenGroupIds: ['identity'],
+          existingRowOpenGroupIds: ['identity'],
         },
         fieldGroups: mobileFieldGroups,
       }}
@@ -871,7 +1858,7 @@ const LineItemsSection: React.FC<{
       isRowComplete={isLineComplete}
       onAddRow={onAddLine}
       onMobileEditorClose={(lineId, line) => onMobileLineEditorClose(lineId, line)}
-      onDuplicateRow={(lineId) => onDuplicateLine(lineId)}
+      onDuplicateRow={variant === 'labour' ? undefined : (lineId) => onDuplicateLine(lineId)}
       onDeleteRow={(lineId) => onDeleteLine(lineId)}
       onIncompleteRow={onIncompleteLine}
       getMobileRowSummary={(line, { rowIndex, firstError }) => {
@@ -879,6 +1866,20 @@ const LineItemsSection: React.FC<{
         const productLabel = line.productCode
           ? `${line.productCode}${line.productName ? ` - ${line.productName}` : ''}`
           : `${lineLabel} ${rowIndex + 1}`;
+
+        if (variant === 'labour') {
+          const labourStatusValue = line.labourStatus || 'Awaiting';
+          return {
+            title: productLabel,
+            subtitle: line.startedAt ? `Started ${line.startedAt.replace('T', ' ')}` : 'Not started yet',
+            status: <StatusBadge kind="labour-status" value={labourStatusValue} />,
+            detail: firstError,
+            metrics: [
+              { label: 'Units', value: line.requestedQty || '0.00' },
+              { label: 'Rate', value: formatDecimal(getLineRate(line)) },
+            ],
+          };
+        }
 
         return {
           title: productLabel,
@@ -898,53 +1899,6 @@ const LineItemsSection: React.FC<{
 // ATTACHMENTS SECTION
 // ============================================================================
 
-const AttachmentsSection: React.FC = () => {
-  const [files] = useState<Array<{ name: string; size: string }>>([{ name: 'Product_Specifications.pdf', size: '2.4 MB' }]);
-
-  return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-bold text-slate-900">Attachments and Notes</h2>
-
-      {/* Upload Area */}
-      <div className="border-2 border-dashed border-slate-300 rounded p-8 text-center hover:border-blue-500 hover:bg-blue-50 transition-all cursor-pointer">
-        <Upload size={32} className="mx-auto text-slate-400 mb-2" />
-        <p className="text-sm font-medium text-slate-900">Drop files here or click to upload</p>
-        <p className="text-xs text-slate-500">PDF, DOC, XLS up to 10 MB</p>
-      </div>
-
-      {/* File List */}
-      {files.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-sm font-semibold text-slate-900">Uploaded Files</p>
-          {files.map((file, idx) => (
-            <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 rounded border border-slate-200">
-              <div className="flex items-center gap-3">
-                <FileText size={18} className="text-slate-400" />
-                <div>
-                  <p className="text-sm font-medium text-slate-900">{file.name}</p>
-                  <p className="text-xs text-slate-500">{file.size}</p>
-                </div>
-              </div>
-              <button className="text-slate-400 hover:text-red-600">
-                <Trash2 size={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Notes */}
-      <div className="grid grid-cols-2 gap-4">
-        <FormField label="Internal Notes" help="Only visible to internal users">
-          <Textarea className="h-24 resize-none" placeholder="Add internal notes..." />
-        </FormField>
-        <FormField label="External Notes" help="Visible to suppliers and external parties">
-          <Textarea className="h-24 resize-none" placeholder="Add notes for supplier..." />
-        </FormField>
-      </div>
-    </div>
-  );
-};
 
 // ============================================================================
 // MAIN PAGE COMPONENT
@@ -1023,6 +1977,11 @@ function buildJobCardIntakeRemarks(draft: JobCardIntakeDraft): string {
     draft.lastRecordedOdometer && draft.lastRecordedDate
       ? `Last recorded: ${draft.lastRecordedOdometer.toLocaleString('en-IN')} km on ${formatDate(draft.lastRecordedDate)}`
       : '',
+    draft.odometerAnomalyResolution === 'replaced' && draft.odometerLifetimeDistance
+      ? `Odometer: Cluster replaced — lifetime distance ${draft.odometerLifetimeDistance.toLocaleString('en-IN')} km, pending supervisor sign-off.`
+      : draft.odometerAnomalyResolution === 'flagged'
+        ? 'Odometer: Reading flagged for inspection.'
+        : '',
     draft.appointmentTime ? `Appointment: ${draft.appointmentTime}` : '',
     draft.concern ? `Concern: ${draft.concern}` : '',
   ]
@@ -1033,6 +1992,7 @@ function buildJobCardIntakeRemarks(draft: JobCardIntakeDraft): string {
 function applyJobCardIntakeDraft(baseJobCard: JobCardData, draft: JobCardIntakeDraft): JobCardData {
   return {
     ...baseJobCard,
+    status: draft.approvalRequestedAt ? 'PendingApproval' : baseJobCard.status,
     title: `${draft.registrationNumber} - ${draft.serviceType || 'Service job'}`,
     supplier: draft.customerName,
     supplierContact: draft.mobileNumber,
@@ -1044,6 +2004,8 @@ function applyJobCardIntakeDraft(baseJobCard: JobCardData, draft: JobCardIntakeD
     customerName: draft.customerName,
     vehicleRegistration: draft.registrationNumber,
     vehicleModel: draft.model,
+    vehicleVariant: draft.variant,
+    vehicleColor: draft.color,
     vehicleVin: draft.vin,
     vehicleEngineNumber: draft.engineNumber,
     vehicleMobileNumber: draft.mobileNumber,
@@ -1052,23 +2014,158 @@ function applyJobCardIntakeDraft(baseJobCard: JobCardData, draft: JobCardIntakeD
     clusterUnreadable: draft.clusterUnreadable,
     lastRecordedOdometer: draft.lastRecordedOdometer,
     lastRecordedDate: draft.lastRecordedDate,
+    odometerAnomalyResolution: draft.odometerAnomalyResolution,
+    odometerReadingBeforeChange: draft.odometerReadingBeforeChange,
+    odometerLifetimeDistance: draft.odometerLifetimeDistance,
     intakeSource: draft.source,
+    recallCampaignReference: draft.recallCampaignReference,
+    repeatVisitJobCardNumber: draft.repeatVisitJobCardNumber,
+    hexUpdateInfo: draft.hexUpdateInfo,
+    futureAdvise: draft.futureAdvise,
+    approvalRequestedAt: draft.approvalRequestedAt,
+    promisedAt: draft.promisedAt,
+    priorityFlaggedAt: draft.priorityFlaggedAt,
+    priorityReason: draft.priorityReason,
+    priorityDelayReason: draft.priorityDelayReason,
+    vasRenewals: draft.vasRenewals,
+    vasOffers: draft.vasOffers,
+    vasActiveContracts: draft.vasActiveContracts,
   };
 }
 
-function getJobCardSupplierOptions(currentSupplier?: string) {
+interface JobCardStaffOption {
+  name: string;
+  jobsToday: number;
+}
+
+const JOB_CARD_SERVICE_ADVISOR_NAMES = ['M. Pawar', 'S. Kulkarni', 'A. Singh', 'P. Mehta', 'D. Rao', 'R. Iyer'];
+
+const JOB_CARD_TECHNICIAN_ROSTER: JobCardStaffOption[] = [
+  { name: 'Roshan Naik', jobsToday: 2 },
+  { name: 'Amit Singh', jobsToday: 3 },
+  { name: 'Priya Desai', jobsToday: 0 },
+  { name: 'Vikram Shetty', jobsToday: 1 },
+];
+
+const JOB_CARD_FLOOR_SUPERVISOR_ROSTER: JobCardStaffOption[] = [
+  { name: 'Manoj Deshpande', jobsToday: 4 },
+  { name: 'Kavita Rane', jobsToday: 2 },
+];
+
+const JOB_CARD_FINAL_INSPECTOR_ROSTER: JobCardStaffOption[] = [
+  { name: 'Suresh Bhosale', jobsToday: 1 },
+  { name: 'Anita Kulkarni', jobsToday: 0 },
+  { name: 'Rakesh Jadhav', jobsToday: 2 },
+];
+
+const JOB_CARD_SERVICE_TYPE_OPTIONS = [
+  { value: '', label: 'Select service type' },
+  { value: 'General Service', label: 'General Service' },
+  { value: 'Running Repair', label: 'Running Repair' },
+  { value: 'Free Service', label: 'Free Service' },
+  { value: 'Scheduled Service', label: 'Scheduled Service' },
+  { value: 'Accident / Insurance', label: 'Accident / Insurance' },
+  { value: 'Recall Campaign', label: 'Recall Campaign' },
+  { value: 'Pre-delivery Inspection', label: 'Pre-delivery Inspection' },
+];
+
+function getJobCardServiceAdvisorOptions(currentAdvisor?: string) {
   const options = [
-    { value: '', label: 'Select supplier' },
-    { value: 'Techsupply Corp', label: 'Techsupply Corp' },
-    { value: 'Global Supplies Ltd', label: 'Global Supplies Ltd' },
-    { value: 'Apex Industries', label: 'Apex Industries' },
+    { value: '', label: 'Select service advisor' },
+    ...JOB_CARD_SERVICE_ADVISOR_NAMES.map((name) => ({ value: name, label: name })),
   ];
 
-  if (currentSupplier && !options.some((option) => option.value === currentSupplier)) {
-    return [...options, { value: currentSupplier, label: currentSupplier }];
+  if (currentAdvisor && !options.some((option) => option.value === currentAdvisor)) {
+    return [...options, { value: currentAdvisor, label: currentAdvisor }];
   }
 
   return options;
+}
+
+function getJobCardStaffAssignment(roster: JobCardStaffOption[], currentValue?: string) {
+  const sortedRoster = [...roster].sort((a, b) => a.jobsToday - b.jobsToday);
+  const options = sortedRoster.map((staff) => ({
+    value: staff.name,
+    label: `${staff.name} - ${staff.jobsToday} ${staff.jobsToday === 1 ? 'job' : 'jobs'} today`,
+  }));
+  const defaultValue = sortedRoster[0]?.name ?? '';
+
+  if (currentValue && !options.some((option) => option.value === currentValue)) {
+    options.push({ value: currentValue, label: currentValue });
+  }
+
+  return { options, defaultValue };
+}
+
+function getJobCardTripPriceLabel(distanceKm?: number): { amountLabel: string; helpText: string } {
+  const helpText = 'Complimentary within 10 km; ₹15/km beyond that.';
+
+  if (distanceKm == null || Number.isNaN(distanceKm) || distanceKm <= 0) {
+    return { amountLabel: '—', helpText };
+  }
+
+  if (distanceKm <= 10) {
+    return { amountLabel: 'Complimentary', helpText };
+  }
+
+  const chargeableDistance = distanceKm - 10;
+  const price = Math.round(chargeableDistance * 15);
+  return { amountLabel: `₹${price.toLocaleString('en-IN')}`, helpText };
+}
+
+const JOB_CARD_IDENTITY_SECTION_IDS = [
+  'job-card-service-odometer',
+  'job-card-accident-insurance',
+  'job-card-delivery-commitment',
+  'job-card-work-allocation',
+  'job-card-pickup-dropoff',
+];
+
+// Sections that use the compact "icon" accordion presentation (icon left of title, inline
+// summary, no margin). Broader than JOB_CARD_IDENTITY_SECTION_IDS — also covers Parts & Labour,
+// whose grids stay exactly as they are; only the section header treatment matches Identity Details.
+const JOB_CARD_COMPACT_SECTION_IDS = [...JOB_CARD_IDENTITY_SECTION_IDS, 'job-card-product-lines', 'job-card-labour-lines'];
+
+// The "Service Type" value arrives with different casing depending on entry path — the in-form
+// dropdown uses 'Accident / Insurance' while the intake wizard uses 'Accident / insurance' — so
+// this check is case-insensitive rather than relying on either literal casing.
+function isAccidentInsuranceServiceType(serviceType: string | undefined): boolean {
+  return serviceType?.trim().toLowerCase() === 'accident / insurance';
+}
+
+function isJobCardIdentitySectionComplete(sectionId: string, jobCard: JobCardData): boolean {
+  switch (sectionId) {
+    case 'job-card-service-odometer':
+      return Boolean((jobCard.clusterUnreadable || jobCard.odometerReading != null) && jobCard.serviceType);
+    case 'job-card-accident-insurance':
+      if (!isAccidentInsuranceServiceType(jobCard.serviceType)) {
+        return true;
+      }
+      return Boolean(
+        jobCard.insuranceCompany && jobCard.policyNumber && jobCard.claimNumber && jobCard.claimApprovalStatus
+      );
+    case 'job-card-delivery-commitment':
+      return Boolean(jobCard.estimatedDeliveryAt && jobCard.promisedDeliveryAt);
+    case 'job-card-work-allocation':
+      return Boolean(
+        jobCard.serviceAdvisorAssigned &&
+          jobCard.floorSupervisorAssigned &&
+          jobCard.technicianAssigned &&
+          jobCard.finalInspectorAssigned
+      );
+    case 'job-card-pickup-dropoff':
+      return Boolean(jobCard.tripType && jobCard.estimatedTripDistanceKm != null);
+    default:
+      return false;
+  }
+}
+
+function getInitialActiveIdentitySectionId(jobCard: JobCardData): string {
+  const firstIncomplete = JOB_CARD_IDENTITY_SECTION_IDS.find(
+    (sectionId) => !isJobCardIdentitySectionComplete(sectionId, jobCard)
+  );
+
+  return firstIncomplete ?? JOB_CARD_IDENTITY_SECTION_IDS[JOB_CARD_IDENTITY_SECTION_IDS.length - 1];
 }
 
 function getInitialJobCard(editingDocument?: JobCardDocument | null, intakeDraft?: JobCardIntakeDraft | null): JobCardData {
@@ -1108,6 +2205,26 @@ function getInitialJobCard(editingDocument?: JobCardDocument | null, intakeDraft
       spendCategory: editingDocument.spendCategory,
       internalNotes: editingDocument.notes,
       externalNotes: '',
+      customerName: editingDocument.customerName,
+      vehicleRegistration: editingDocument.vehicleRegistration,
+      vehicleModel: editingDocument.vehicleModel,
+      odometerReading: editingDocument.odometerReading,
+      serviceType: editingDocument.jobType,
+      serviceAdvisorAssigned: editingDocument.serviceAdvisor,
+      approvalRequestedAt: editingDocument.approvalRequestedAt,
+      recallCampaignReference: editingDocument.recallCampaignReference,
+      repeatVisitJobCardNumber: editingDocument.repeatVisitJobCardNumber,
+      hexUpdateInfo: editingDocument.hexUpdateInfo,
+      futureAdvise: editingDocument.futureAdvise,
+      promisedAt: editingDocument.promisedAt,
+      lifecycleTimeline: editingDocument.lifecycleTimeline,
+      priorityFlaggedAt: editingDocument.priorityFlaggedAt,
+      priorityReason: editingDocument.priorityReason,
+      priorityDelayReason: editingDocument.priorityDelayReason,
+      vasRenewals: editingDocument.vasRenewals,
+      vasOffers: editingDocument.vasOffers,
+      vasActiveContracts: editingDocument.vasActiveContracts,
+      recallDeclineReasons: editingDocument.recallDeclineReasons,
     };
   }
 
@@ -1137,6 +2254,10 @@ function getInitialJobCard(editingDocument?: JobCardDocument | null, intakeDraft
     spendCategory: 'Direct Materials',
     internalNotes: '',
     externalNotes: '',
+    floorSupervisorAssigned: getJobCardStaffAssignment(JOB_CARD_FLOOR_SUPERVISOR_ROSTER).defaultValue,
+    technicianAssigned: getJobCardStaffAssignment(JOB_CARD_TECHNICIAN_ROSTER).defaultValue,
+    finalInspectorAssigned: getJobCardStaffAssignment(JOB_CARD_FINAL_INSPECTOR_ROSTER).defaultValue,
+    lifecycleTimeline: [{ stage: 'Open', timestamp: new Date().toISOString() }],
   };
 
   return intakeDraft ? applyJobCardIntakeDraft(defaultJobCard, intakeDraft) : defaultJobCard;
@@ -1184,8 +2305,15 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
   const [layoutDialog, setLayoutDialog] = useState<LayoutDialogState>(null);
   const [formMessage, setFormMessage] = useState('');
   const [previewPayload, setPreviewPayload] = useState('');
-  const [isProductHeaderCollapsed, setIsProductHeaderCollapsed] = useState(false);
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
+  const [isVehicleDetailsDrawerOpen, setIsVehicleDetailsDrawerOpen] = useState(false);
+  const [customerProfileTab, setCustomerProfileTab] = useState<CustomerProfileTabId>('overview');
+  const [isEscalationExpanded, setIsEscalationExpanded] = useState(false);
+  const [expandedVisitIds, setExpandedVisitIds] = useState<Set<string>>(() => new Set());
+  const [isStatusTimelineDrawerOpen, setIsStatusTimelineDrawerOpen] = useState(false);
+  const [isQuickLinkMenuOpen, setIsQuickLinkMenuOpen] = useState(false);
+  const [activeAlertChipId, setActiveAlertChipId] = useState<string | null>(null);
+  const [, setDueStatusTick] = useState(0);
   const [isSaveSuccessDialogOpen, setIsSaveSuccessDialogOpen] = useState(false);
   const [isCreateTourActive, setIsCreateTourActive] = useState(tourMode === 'job-card-create');
   const [createTourStepIndex, setCreateTourStepIndex] = useState(0);
@@ -1194,8 +2322,16 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
   const [quantitySummaryBarHeight, setQuantitySummaryBarHeight] = useState(0);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
   const createPageRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const tabRowRef = useRef<HTMLDivElement | null>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [tabRowHeight, setTabRowHeight] = useState(0);
+  const quickLinkMenuRef = useRef<HTMLDivElement | null>(null);
+  const identityOdometerInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeIdentitySectionId, setActiveIdentitySectionId] = useState<string | null>(() =>
+    getInitialActiveIdentitySectionId(requisition)
+  );
   const quantitySummaryBarRef = useRef<HTMLDivElement | null>(null);
-  const lastProductScrollTopRef = useRef(0);
   const focusLineIdRef = useRef<string | null>(null);
   const pendingMobileLineIdRef = useRef<string | null>(null);
   const fieldRefs = useRef<Record<string, EditableGridCellElement | null>>({});
@@ -1206,8 +2342,6 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
 
   const handleTabChange = (nextTab: TabKey) => {
     setActiveTab(nextTab);
-    setIsProductHeaderCollapsed(false);
-    lastProductScrollTopRef.current = contentScrollRef.current?.scrollTop ?? 0;
   };
 
   const handleCreateTourNext = () => {
@@ -1234,6 +2368,194 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
 
     setCreateTourStepIndex((current) => Math.max(current - 1, 0));
   };
+
+  useEffect(() => {
+    if (!isVehicleDetailsDrawerOpen) {
+      return;
+    }
+
+    setCustomerProfileTab('overview');
+    setIsEscalationExpanded(false);
+    setExpandedVisitIds(new Set());
+  }, [isVehicleDetailsDrawerOpen]);
+
+  useLayoutEffect(() => {
+    document.querySelector('.job-card-customer-profile__content')?.scrollTo({ top: 0 });
+  }, [customerProfileTab]);
+
+  const customerProfile = useMemo(
+    () => getCustomerProfileForJobCard(requisition),
+    [
+      requisition.number,
+      requisition.customerName,
+      requisition.vehicleRegistration,
+      requisition.odometerReading,
+      requisition.serviceType,
+      requisition.repeatVisitJobCardNumber,
+      requisition.serviceAdvisorAssigned,
+    ]
+  );
+
+  const repeatVisitInfo = useMemo<RepeatVisitInfo | null>(() => {
+    if (!requisition.repeatVisitJobCardNumber) {
+      return null;
+    }
+
+    const richMatch = getRepeatVisitMatch(requisition);
+
+    if (richMatch) {
+      return { state: 'matched', match: richMatch };
+    }
+
+    return { state: 'unmatched', previousJobCardNumber: requisition.repeatVisitJobCardNumber };
+  }, [requisition.vehicleRegistration, requisition.repeatVisitJobCardNumber]);
+
+  const vehicleRecalls = useMemo<VehicleRecall[]>(
+    () => getVehicleRecalls(requisition),
+    [requisition.recallCampaignReference, requisition.number]
+  );
+
+  const [openRecallId, setOpenRecallId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeAlertChipId !== 'recall') {
+      return;
+    }
+    setOpenRecallId(vehicleRecalls[0]?.id ?? null);
+  }, [activeAlertChipId]);
+
+  const [recallPartSelections, setRecallPartSelections] = useState<Record<string, Set<string>>>({});
+  // Tracks recall ids currently being accepted. isRecallAccepted() alone can't guard against a
+  // rapid double-click: React batches the state updates from both clicks together, so the second
+  // click's handler still reads the pre-acceptance lineItems/labourLineItems and would append a
+  // second copy of every line. This ref is synchronous (no re-render lag) and is cleared on the
+  // next microtask, once the real lineItems-derived isRecallAccepted() has caught up.
+  const recallAcceptInFlightRef = useRef<Set<string>>(new Set());
+
+  const getSelectedRecallPartIds = (recall: VehicleRecall): Set<string> => {
+    if (recall.state !== 'known') return new Set();
+    return recallPartSelections[recall.id] ?? new Set(recall.parts.map((part) => part.id));
+  };
+
+  const handleToggleRecallPart = (recall: VehicleRecall, partId: string, action: RecallPartAction) => {
+    if (recall.state !== 'known' || action === 'mandatory-replacement') return; // always included, cannot be unchecked
+    const recallParts = recall.parts;
+    setRecallPartSelections((current) => {
+      const existing = current[recall.id] ?? new Set(recallParts.map((part) => part.id));
+      const next = new Set(existing);
+      if (next.has(partId)) {
+        next.delete(partId);
+      } else {
+        next.add(partId);
+      }
+      return { ...current, [recall.id]: next };
+    });
+  };
+
+  // Matches on recallCampaignReference AND productCode (not the campaign code alone) — a
+  // pre-existing seed row carries recallCampaignReference: 'R-2026-014' purely to demo the
+  // flags-column icon, which is the exact same code as the airbag-inflator recall. Requiring the
+  // line's own productCode to also be one of this recall's real part/labour codes means that
+  // unrelated seed row can never be mistaken for an actual acceptance of this recall.
+  const isRecallAccepted = (recall: VehicleRecall) => {
+    if (recall.state !== 'known') return false;
+    const partCodes = new Set(recall.parts.map((part) => part.partNumber));
+    const labourCodes = new Set(recall.labour.map((labour) => labour.code));
+    return (
+      lineItems.some((line) => line.recallCampaignReference === recall.code && partCodes.has(line.productCode)) ||
+      labourLineItems.some((line) => line.recallCampaignReference === recall.code && labourCodes.has(line.productCode))
+    );
+  };
+
+  const canAcceptRecall = (recall: VehicleRecall) =>
+    recall.state === 'known' && (recall.parts.length === 0 || getSelectedRecallPartIds(recall).size > 0);
+
+  const handleAcceptRecall = (recall: VehicleRecall) => {
+    if (recall.state !== 'known' || isRecallAccepted(recall)) return;
+    if (recallAcceptInFlightRef.current.has(recall.id)) return; // blocks a same-tick double-click race
+    recallAcceptInFlightRef.current.add(recall.id);
+    queueMicrotask(() => recallAcceptInFlightRef.current.delete(recall.id));
+
+    const selectedIds = getSelectedRecallPartIds(recall);
+    const partsToAdd = recall.parts.filter((part) => selectedIds.has(part.id));
+
+    if (partsToAdd.length > 0) {
+      const newPartLines: LineItem[] = partsToAdd.map((part, index) => ({
+        ...createEmptyLine(lineItems.length + index + 1, 'recall-part'),
+        productCode: part.partNumber,
+        productName: part.name,
+        requestedQty: part.qty.toFixed(2),
+        uom: 'Unit',
+        recallCampaignReference: recall.code,
+        recallPartAction: part.action,
+      }));
+      setLineItems((current) => [...current, ...newPartLines]);
+    }
+
+    if (recall.labour.length > 0) {
+      const newLabourLines: LineItem[] = recall.labour.map((labour, index) => ({
+        ...createEmptyLine(labourLineItems.length + index + 1, 'recall-labour'),
+        productCode: labour.code,
+        productName: labour.name,
+        requestedQty: labour.hours.toFixed(2),
+        uom: 'Hour',
+        labourStatus: '' as const,
+        recallCampaignReference: recall.code,
+      }));
+      setLabourLineItems((current) => [...current, ...newLabourLines]);
+    }
+
+    // Accepting supersedes any earlier decline for this recall.
+    setRequisition((current) => {
+      if (!current.recallDeclineReasons?.[recall.id]) return current;
+      const next = { ...current.recallDeclineReasons };
+      delete next[recall.id];
+      return { ...current, recallDeclineReasons: next };
+    });
+  };
+
+  const handleDeclineRecall = (recall: VehicleRecall, reason: string) => {
+    setRequisition({
+      ...requisition,
+      recallDeclineReasons: { ...(requisition.recallDeclineReasons ?? {}), [recall.id]: reason },
+    });
+  };
+
+  const handleClearRecallDecline = (recall: VehicleRecall) => {
+    setRequisition((current) => {
+      const next = { ...(current.recallDeclineReasons ?? {}) };
+      delete next[recall.id];
+      return { ...current, recallDeclineReasons: next };
+    });
+  };
+
+  const [openFutureAdviseId, setOpenFutureAdviseId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeAlertChipId !== 'futureAdvise') {
+      return;
+    }
+    setOpenFutureAdviseId(null);
+  }, [activeAlertChipId]);
+
+  const lifecycleProgress = getJobCardLifecycleProgress(requisition.lifecycleTimeline);
+  const isReadyForInvoice =
+    lifecycleProgress.hasAnyStage &&
+    JOB_CARD_LIFECYCLE_STAGES[lifecycleProgress.currentStageIndex] === 'Ready for Invoice';
+  const hasAvailableParts = lineItems.some((line) => parseDecimal(line.requestedQty) > 0);
+  const hasOutsideLabour = labourLineItems.some((line) => line.isOutsideLabour);
+
+  const [resolvedVasIds, setResolvedVasIds] = useState<Set<string>>(new Set());
+  const handleResolveVasItem = (id: string) => {
+    setResolvedVasIds((current) => new Set(current).add(id));
+  };
+  const visibleVasRenewals = (requisition.vasRenewals ?? []).filter((item) => !resolvedVasIds.has(item.id));
+  const visibleVasOffers = (requisition.vasOffers ?? []).filter((item) => !resolvedVasIds.has(item.id));
+
+  const priorityDeadlineIso = requisition.priorityFlaggedAt
+    ? new Date(new Date(requisition.priorityFlaggedAt).getTime() + PRIORITY_JOB_CARD_SLA_HOURS * 60 * 60 * 1000).toISOString()
+    : null;
+  const prioritySlaStatus = priorityDeadlineIso && !isReadyForInvoice ? getPromiseDueStatus(priorityDeadlineIso) : null;
 
   useEffect(() => {
     if (!configurationMode) {
@@ -1283,10 +2605,6 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     });
   }, [labourLineItems]);
 
-  useEffect(() => {
-    lastProductScrollTopRef.current = contentScrollRef.current?.scrollTop ?? 0;
-  }, [activeTab]);
-
   const totalRequestedQty = useMemo(
     () => lineItems.reduce((sum, line) => sum + parseDecimal(line.requestedQty), 0),
     [lineItems]
@@ -1306,6 +2624,13 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     () => lineItems.reduce((sum, line) => sum + Math.max(getPendingQty(line), 0), 0),
     [lineItems]
   );
+
+  const totalJobCardAmount = useMemo(() => {
+    const rawTotal =
+      lineItems.reduce((sum, line) => sum + getLineTotalAmount(line), 0) +
+      labourLineItems.reduce((sum, line) => sum + getLineTotalAmount(line), 0);
+    return Math.round(rawTotal * 100) / 100;
+  }, [lineItems, labourLineItems]);
 
   const lineAttentionCount = useMemo(
     () => Object.values(lineErrors).filter((errors) => Object.values(errors).some(Boolean)).length,
@@ -1369,6 +2694,12 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     const selectedIdSet = new Set(selectedLabourLineIds);
     return labourLineItems.filter((line) => selectedIdSet.has(line.id)).map((line) => line.id);
   }, [labourLineItems, selectedLabourLineIds]);
+
+  const countableLabourLineItems = useMemo(
+    () => labourLineItems.filter((line) => !isBlankDraftLine(line)),
+    [labourLineItems]
+  );
+
   const createdOnLabel = useMemo(() => {
     const { dateLabel, timeLabel } = formatDateTime(requisition.createdOn);
     return `${dateLabel}, ${timeLabel}`;
@@ -1394,28 +2725,6 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       requisition.validTillDate,
     ]
   );
-
-  const handleContentScroll = (event: React.UIEvent<HTMLDivElement>) => {
-    const nextScrollTop = event.currentTarget.scrollTop;
-    const delta = nextScrollTop - lastProductScrollTopRef.current;
-
-    if (activeTab !== 'product') {
-      lastProductScrollTopRef.current = nextScrollTop;
-      return;
-    }
-
-    if (nextScrollTop <= 24) {
-      setIsProductHeaderCollapsed(false);
-      lastProductScrollTopRef.current = nextScrollTop;
-      return;
-    }
-
-    if (Math.abs(delta) >= 8) {
-      setIsProductHeaderCollapsed(delta < 0);
-    }
-
-    lastProductScrollTopRef.current = nextScrollTop;
-  };
 
   const lineGridCopy: Record<LineGridKey, { idPrefix: string; lineLabel: string; lineLabelPlural: string }> = {
     part: {
@@ -1519,6 +2828,10 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       errors.remarks = 'Remarks cannot exceed 500 characters.';
     }
 
+    if (line.labourStatus === 'Paused' && !line.pauseReason) {
+      errors.pauseReason = 'Pause reason is required while a labour line is paused.';
+    }
+
     return errors;
   };
 
@@ -1559,12 +2872,33 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     fieldName: EditableLineFieldName,
     value: string
   ) => {
-    if (fieldName === 'requestedQty' && !isValidDecimalInput(value)) {
+    if ((fieldName === 'requestedQty' || fieldName === 'discountPercent') && !isValidDecimalInput(value)) {
       return;
     }
 
     updateScopedLine(gridKey, lineId, (line) => {
       if (fieldName === 'productCode') {
+        if (gridKey === 'labour') {
+          const labour = getLabourOption(value);
+          return {
+            ...line,
+            productCode: value,
+            productName: labour?.name ?? '',
+            description: '',
+            uom: labour?.uoms[0] ?? '',
+            requestedQty: '',
+            cancelledQty: '0.00',
+            cancellationReason: '',
+            discountPercent: '',
+            labourStatus: '',
+            startedAt: '',
+            endedAt: '',
+            pauseReason: '',
+            pauseRemarks: '',
+            isAutofilled: false,
+          };
+        }
+
         const product = getProductOption(value);
         return {
           ...line,
@@ -1575,14 +2909,31 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
           requestedQty: '',
           cancelledQty: '0.00',
           cancellationReason: '',
+          discountPercent: '',
         };
       }
 
-      if (fieldName === 'remarks') {
+      if (fieldName === 'remarks' || fieldName === 'pauseRemarks') {
         return {
           ...line,
-          remarks: value.slice(0, 500),
+          [fieldName]: value.slice(0, 500),
         };
+      }
+
+      if (fieldName === 'discountPercent') {
+        const clamped = value === '' ? '' : String(Math.min(100, Math.max(0, parseDecimal(value))));
+        return {
+          ...line,
+          discountPercent: clamped,
+        };
+      }
+
+      if (fieldName === 'labourStatus') {
+        return applyLabourStatusTransition(
+          line,
+          value as NonNullable<LineItem['labourStatus']>,
+          toDateTimeLocalString(new Date())
+        );
       }
 
       return {
@@ -1724,6 +3075,14 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     const duplicatedLine: LineItem = {
       ...sourceLine,
       id: `${lineGridCopy[gridKey].idPrefix}-${Date.now()}-${currentLines.length + 1}`,
+      recallCampaignReference: undefined,
+      repeatVisitReference: undefined,
+      labourStatus: '',
+      startedAt: '',
+      endedAt: '',
+      pauseReason: '',
+      pauseRemarks: '',
+      isAutofilled: false,
     };
 
     const nextLines = [...currentLines];
@@ -1847,6 +3206,14 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     const duplicatedLines = selectedSourceLines.map((line, index) => ({
       ...line,
       id: `${lineGridCopy[gridKey].idPrefix}-${timestamp}-bulk-${index + 1}`,
+      recallCampaignReference: undefined,
+      repeatVisitReference: undefined,
+      labourStatus: '' as const,
+      startedAt: '',
+      endedAt: '',
+      pauseReason: '',
+      pauseRemarks: '',
+      isAutofilled: false,
     }));
 
     if (lastSelectedIndex < 0 || duplicatedLines.length === 0) {
@@ -1895,6 +3262,107 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     setFormMessage(`Deleted ${selectedCount} selected ${selectedCount === 1 ? lineGridCopy[gridKey].lineLabel : lineGridCopy[gridKey].lineLabelPlural}.`);
   };
 
+  const handleBulkLabourStatusChange = (lineIds: string[], nextStatus: NonNullable<LineItem['labourStatus']>) => {
+    if (lineIds.length === 0) {
+      return;
+    }
+
+    const nowLocal = toDateTimeLocalString(new Date());
+    const selectedIdSet = new Set(lineIds);
+    setLabourLineItems((currentLines) =>
+      currentLines.map((line) =>
+        selectedIdSet.has(line.id) ? applyLabourStatusTransition(line, nextStatus, nowLocal) : line
+      )
+    );
+    setLabourLineErrors((currentErrors) => {
+      const nextErrors = { ...currentErrors };
+      lineIds.forEach((lineId) => {
+        const updatedLine = labourLineItems.find((line) => line.id === lineId);
+        if (updatedLine) {
+          nextErrors[lineId] = validateLine(applyLabourStatusTransition(updatedLine, nextStatus, nowLocal));
+        }
+      });
+      return nextErrors;
+    });
+  };
+
+  const handleStartAllLabourLines = () => {
+    const eligibleIds = countableLabourLineItems
+      .filter((line) => getLabourFilterStatus(line) !== 'Completed')
+      .map((line) => line.id);
+    handleBulkLabourStatusChange(eligibleIds, 'Started');
+  };
+
+  const handleCompleteAllLabourLines = () => {
+    const eligibleIds = countableLabourLineItems
+      .filter((line) => line.labourStatus === 'Started' || line.labourStatus === 'Paused')
+      .map((line) => line.id);
+    handleBulkLabourStatusChange(eligibleIds, 'Completed');
+  };
+
+  const canStartAnyLabourLine = countableLabourLineItems.some((line) => getLabourFilterStatus(line) !== 'Completed');
+  const canCompleteAnyLabourLine = countableLabourLineItems.some(
+    (line) => line.labourStatus === 'Started' || line.labourStatus === 'Paused'
+  );
+
+  const getLabourAutofillSourceCodes = () => {
+    const partDerivedCodes = Array.from(
+      new Set(
+        lineItems
+          .map((line) => getProductOption(line.productCode)?.suggestedLabourCodes ?? [])
+          .flat()
+      )
+    );
+
+    return partDerivedCodes.length > 0
+      ? partDerivedCodes
+      : JOB_CARD_SERVICE_TYPE_LABOUR_MAP[requisition.serviceType || ''] ?? [];
+  };
+
+  const getLabourAutofillCandidateCodes = () => {
+    const alreadyPresentCodes = new Set(
+      labourLineItems.filter((line) => line.labourStatus !== 'Completed').map((line) => line.productCode)
+    );
+
+    return getLabourAutofillSourceCodes().filter(
+      (code) => !alreadyPresentCodes.has(code) && Boolean(getLabourOption(code))
+    );
+  };
+
+  const labourAutofillSuggestionCount = getLabourAutofillCandidateCodes().length;
+
+  const handleAutofillLabourLines = () => {
+    if (getLabourAutofillSourceCodes().length === 0) {
+      setFormMessage('Add part lines or set a service type before using Autofill.');
+      return;
+    }
+
+    const candidateCodes = getLabourAutofillCandidateCodes();
+
+    if (candidateCodes.length === 0) {
+      setFormMessage('All suggested labour operations are already on this Job Card.');
+      return;
+    }
+
+    const newLines: LineItem[] = candidateCodes.map((code, index): LineItem => {
+      const labourOption = getLabourOption(code)!;
+
+      return {
+        ...createEmptyLine(labourLineItems.length + index + 1, 'labour-line'),
+        productCode: labourOption.code,
+        productName: labourOption.name,
+        requestedQty: '1.00',
+        uom: labourOption.uoms[0] ?? '',
+        labourStatus: '' as const,
+        isAutofilled: true,
+        isOutsideLabour: OUTSIDE_LABOUR_CODES.has(labourOption.code),
+      };
+    });
+
+    setLabourLineItems((currentLines) => [...currentLines, ...newLines]);
+    setFormMessage('');
+  };
+
   const getSubmittableLabourLines = () => labourLineItems.filter((line) => !isBlankDraftLine(line));
 
   const serializeLine = (line: LineItem, index: number) => ({
@@ -1912,6 +3380,28 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     status: getLineStatus(line),
     cancellationReason: line.cancellationReason || null,
     remarks: line.remarks,
+    serviceType: line.serviceType || null,
+    technician: line.technician || null,
+    hsnCode: getProductOption(line.productCode)?.hsnCode ?? null,
+    sacCode: getLabourOption(line.productCode)?.sacCode ?? null,
+    rate: getLineRate(line),
+    discountPercent: parseDecimal(line.discountPercent ?? ''),
+    discountAmount: getLineDiscountAmount(line),
+    taxableAmount: getLineTaxableAmount(line),
+    cgstPercent: getLineCgstPercent(line),
+    cgstAmount: getLineCgstAmount(line),
+    sgstPercent: getLineSgstPercent(line),
+    sgstAmount: getLineSgstAmount(line),
+    totalAmount: getLineTotalAmount(line),
+    recallCampaignReference: line.recallCampaignReference || null,
+    recallPartAction: line.recallPartAction ?? null,
+    repeatVisitReference: line.repeatVisitReference || null,
+    isAutofilled: line.isAutofilled ?? false,
+    labourStatus: line.labourStatus || 'Awaiting',
+    startedAt: line.startedAt || null,
+    endedAt: line.endedAt || null,
+    pauseReason: line.pauseReason || null,
+    pauseRemarks: line.pauseRemarks || null,
   });
   const buildJobCardPayload = () => {
     const labourLines = getSubmittableLabourLines();
@@ -1972,6 +3462,102 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       onBack?.();
     }
   };
+
+  const handleBackNavigation = () => {
+    if (configurationMode) {
+      onBack?.();
+      return;
+    }
+
+    handleDiscardRequest();
+  };
+
+  const isIdentityOdometerBelowRecorded = Boolean(
+    requisition.odometerReading != null &&
+      requisition.lastRecordedOdometer != null &&
+      requisition.odometerReading < requisition.lastRecordedOdometer
+  );
+  const hasSuspectIdentityOdometer = Boolean(
+    !requisition.clusterUnreadable && requisition.odometerAnomalyResolution == null && isIdentityOdometerBelowRecorded
+  );
+
+  const handleIdentityOdometerChange = (value: string) => {
+    const digits = value.replace(/\D/g, '');
+    setRequisition({
+      ...requisition,
+      odometerReading: digits ? Number(digits) : undefined,
+      odometerAnomalyResolution: undefined,
+    });
+  };
+
+  const handleIdentityClusterUnreadableChange = (checked: boolean) => {
+    setRequisition({
+      ...requisition,
+      clusterUnreadable: checked,
+      odometerReading: checked ? undefined : requisition.lastRecordedOdometer,
+      odometerAnomalyResolution: undefined,
+    });
+  };
+
+  const handleIdentityOdometerMisread = () => {
+    setRequisition({ ...requisition, odometerReading: undefined, odometerAnomalyResolution: undefined });
+    window.setTimeout(() => identityOdometerInputRef.current?.focus(), 0);
+  };
+
+  const handleIdentityClusterReplaced = () => {
+    setRequisition({
+      ...requisition,
+      odometerAnomalyResolution: 'replaced',
+      odometerReadingBeforeChange: requisition.lastRecordedOdometer,
+      odometerLifetimeDistance: (requisition.lastRecordedOdometer ?? 0) + (requisition.odometerReading ?? 0),
+    });
+  };
+
+  const handleIdentityFlagForInspection = () => {
+    setRequisition({ ...requisition, odometerAnomalyResolution: 'flagged' });
+  };
+
+  const handleIdentityUndoOdometerResolution = () => {
+    setRequisition({ ...requisition, odometerAnomalyResolution: undefined });
+  };
+
+  useEffect(() => {
+    if (!isQuickLinkMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!quickLinkMenuRef.current?.contains(event.target as Node)) {
+        setIsQuickLinkMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsQuickLinkMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleEscape);
+
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, [isQuickLinkMenuOpen]);
+
+  useEffect(() => {
+    if (!requisition.promisedAt) {
+      return;
+    }
+
+    const intervalId = window.setInterval(() => {
+      setDueStatusTick((current) => current + 1);
+    }, 60000);
+
+    return () => window.clearInterval(intervalId);
+  }, [requisition.promisedAt]);
 
   const handleSaveSuccessClose = () => {
     setIsSaveSuccessDialogOpen(false);
@@ -2149,6 +3735,31 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       resizeObserver?.disconnect();
     };
   }, [isBottomFixedTabs, isCreatePrBottomBarVisible, quantitySummaryBarHeight]);
+
+  useLayoutEffect(() => {
+    const updateStickyHeights = () => {
+      setHeaderHeight(headerRef.current?.getBoundingClientRect().height ?? 0);
+      setTabRowHeight(tabRowRef.current?.getBoundingClientRect().height ?? 0);
+    };
+
+    updateStickyHeights();
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateStickyHeights) : null;
+
+    if (resizeObserver) {
+      if (headerRef.current) {
+        resizeObserver.observe(headerRef.current);
+      }
+      if (tabRowRef.current) {
+        resizeObserver.observe(tabRowRef.current);
+      }
+    }
+
+    window.addEventListener('resize', updateStickyHeights);
+    return () => {
+      window.removeEventListener('resize', updateStickyHeights);
+      resizeObserver?.disconnect();
+    };
+  }, [configurationMode, isBottomFixedTabs]);
 
   const readDropPayload = (event: React.DragEvent<HTMLElement>): LayoutDragPayload | null => {
     const rawPayload = event.dataTransfer.getData('application/json');
@@ -2403,102 +4014,312 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
             <Input value={createdOnLabel} readOnly disabled />
           </FormField>
         );
-      case 'department':
+      case 'odometerReading': {
+        const odometerDisplayValue = requisition.odometerReading != null ? formatCount(requisition.odometerReading) : '';
+
         return (
-          <FormField label="Department">
-            <Select
-              value={requisition.department}
-              onChange={(e) => setRequisition({ ...requisition, department: e.target.value })}
-              options={[
-                { value: 'Manufacturing', label: 'Manufacturing' },
-                { value: 'Operations', label: 'Operations' },
-                { value: 'Engineering', label: 'Engineering' },
-              ]}
-            />
-          </FormField>
-        );
-      case 'supplier':
-        return (
-          <div data-tour="job-card-supplier-field">
-          <FormField label="Supplier">
-            <Select
-              options={getJobCardSupplierOptions(requisition.supplier)}
-              value={requisition.supplier || ''}
-              onChange={(e) => setRequisition({ ...requisition, supplier: e.target.value })}
-            />
-          </FormField>
-          </div>
-        );
-      case 'priority':
-        return (
-          <div data-tour="job-card-priority-field">
-          <FormField label="Priority">
-            <Select
-              value={requisition.priority}
-              onChange={(e) => setRequisition({ ...requisition, priority: e.target.value as JobCardData['priority'] })}
-              options={[
-                { value: '', label: 'Select priority' },
-                { value: 'Low', label: 'Low' },
-                { value: 'Medium', label: 'Medium' },
-                { value: 'High', label: 'High' },
-                { value: 'Critical', label: 'Critical' },
-              ]}
-            />
-          </FormField>
-          </div>
-        );
-      case 'requirementDate':
-        return (
-          <FormField label="Requirement Date">
-            <Input
-              type="date"
-              min={requisition.documentDate}
-              value={requisition.neededByDate}
-              onChange={(e) => setRequisition({ ...requisition, neededByDate: e.target.value })}
-            />
-          </FormField>
-        );
-      case 'validTillDate':
-        return (
-          <FormField label="Valid Till Date">
-            <Input
-              type="date"
-              min={requisition.neededByDate || requisition.documentDate}
-              value={requisition.validTillDate}
-              onChange={(e) => setRequisition({ ...requisition, validTillDate: e.target.value })}
-            />
-          </FormField>
-        );
-      case 'referenceNumber':
-        return (
-          <FormField label="Reference Number">
-            <Input
-              value={requisition.referenceNumber}
-              maxLength={50}
-              placeholder="Enter reference number"
-              onChange={(e) => setRequisition({ ...requisition, referenceNumber: e.target.value.slice(0, 50) })}
-            />
-          </FormField>
-        );
-      case 'remarks':
-        return (
-          <>
-            <FormField label="Remarks">
-              <Textarea
-                rows={4}
-                maxLength={1000}
-                value={requisition.remarks}
-                placeholder="Add remarks"
-                onChange={(e) => setRequisition({ ...requisition, remarks: e.target.value.slice(0, 1000) })}
+          <div data-tour="job-card-odometer-field">
+            <FormField label="Odometer Reading (km)">
+              <Input
+                ref={identityOdometerInputRef}
+                type="text"
+                inputMode="numeric"
+                value={odometerDisplayValue}
+                disabled={requisition.clusterUnreadable}
+                placeholder="Enter reading"
+                onChange={(e) => handleIdentityOdometerChange(e.target.value)}
+                error={hasSuspectIdentityOdometer ? 'Lower than last recorded reading' : undefined}
               />
             </FormField>
-            <div className="form-layout-field__counter">{requisition.remarks.length}/1000</div>
-          </>
+            <label className="job-card-identity-cluster-toggle">
+              <input
+                type="checkbox"
+                checked={requisition.clusterUnreadable ?? false}
+                onChange={(e) => handleIdentityClusterUnreadableChange(e.target.checked)}
+              />
+              <span>Cluster unreadable</span>
+            </label>
+
+            {requisition.clusterUnreadable ? (
+              requisition.lastRecordedOdometer != null && (
+                <div className="job-card-identity-note job-card-identity-note--muted">
+                  {`Cluster unreadable. The job card will use the last recorded ${formatCount(requisition.lastRecordedOdometer)} km${requisition.lastRecordedDate ? ` from ${formatDate(requisition.lastRecordedDate)}` : ''}.`}
+                </div>
+              )
+            ) : hasSuspectIdentityOdometer ? (
+              <div className="job-card-identity-alert" role="alert">
+                <div className="job-card-identity-alert-head">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <strong>Lower than the last recorded reading</strong>
+                </div>
+                <p className="job-card-identity-alert-message">
+                  {`${formatCount(requisition.lastRecordedOdometer ?? 0)} km${requisition.lastRecordedDate ? ` on ${formatDate(requisition.lastRecordedDate)}` : ''}. Which is it?`}
+                </p>
+                <div className="job-card-identity-alert-actions">
+                  <button type="button" className="btn btn--outline btn--sm" onClick={handleIdentityOdometerMisread}>
+                    I mis-read it
+                  </button>
+                  <button type="button" className="btn btn--outline btn--sm" onClick={handleIdentityClusterReplaced}>
+                    Cluster was replaced
+                  </button>
+                  <button type="button" className="btn btn--outline btn--sm" onClick={handleIdentityFlagForInspection}>
+                    Flag for inspection
+                  </button>
+                </div>
+              </div>
+            ) : requisition.odometerAnomalyResolution === 'replaced' ? (
+              <div className="job-card-identity-capture">
+                <p className="job-card-identity-capture-summary">
+                  Cluster replacement recorded. Lifetime distance is now tracked separately from the display, and
+                  future readings are checked against it.
+                </p>
+                <div className="transaction-preview__field-grid">
+                  <div className="transaction-preview__field">
+                    <span className="transaction-preview__label">Reading before change</span>
+                    <span className="transaction-preview__value">
+                      {`${formatCount(requisition.odometerReadingBeforeChange ?? 0)} km`}
+                    </span>
+                  </div>
+                  <div className="transaction-preview__field">
+                    <span className="transaction-preview__label">Reading after change</span>
+                    <span className="transaction-preview__value">{`${formatCount(requisition.odometerReading ?? 0)} km`}</span>
+                  </div>
+                  <div className="transaction-preview__field">
+                    <span className="transaction-preview__label">Lifetime distance</span>
+                    <span className="transaction-preview__value">
+                      {`${formatCount(requisition.odometerLifetimeDistance ?? 0)} km`}
+                    </span>
+                  </div>
+                </div>
+                <p className="job-card-identity-capture-note">
+                  Warranty and service intervals run on lifetime distance, not the displayed reading. Flagged for
+                  supervisor sign-off.
+                </p>
+                <button type="button" className="job-card-identity-undo" onClick={handleIdentityUndoOdometerResolution}>
+                  Not correct? Change
+                </button>
+              </div>
+            ) : requisition.odometerAnomalyResolution === 'flagged' ? (
+              <div className="job-card-identity-flagged">
+                <span>Flagged for inspection. A technician will re-verify this reading during service.</span>
+                <button type="button" className="job-card-identity-undo" onClick={handleIdentityUndoOdometerResolution}>
+                  Not correct? Change
+                </button>
+              </div>
+            ) : (
+              requisition.lastRecordedOdometer != null && (
+                <div className="job-card-identity-note">
+                  {`Last recorded ${formatCount(requisition.lastRecordedOdometer)} km${requisition.lastRecordedDate ? ` on ${formatDate(requisition.lastRecordedDate)}` : ''}.`}
+                </div>
+              )
+            )}
+          </div>
         );
+      }
+      case 'serviceType':
+        return (
+          <FormField label="Service Type">
+            <Select
+              value={requisition.serviceType || ''}
+              onChange={(e) => setRequisition({ ...requisition, serviceType: e.target.value })}
+              options={JOB_CARD_SERVICE_TYPE_OPTIONS}
+            />
+          </FormField>
+        );
+      case 'estimatedDeliveryAt':
+        return (
+          <FormField label="Estimated Delivery Date & Time">
+            <Input
+              type="datetime-local"
+              value={requisition.estimatedDeliveryAt ?? ''}
+              onChange={(e) => setRequisition({ ...requisition, estimatedDeliveryAt: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'promisedDeliveryAt':
+        return (
+          <FormField label="Promised Delivery Date & Time">
+            <Input
+              type="datetime-local"
+              value={requisition.promisedDeliveryAt ?? ''}
+              onChange={(e) => setRequisition({ ...requisition, promisedDeliveryAt: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'insuranceCompany':
+        return (
+          <FormField label="Insurance Company">
+            <Input
+              type="text"
+              value={requisition.insuranceCompany || ''}
+              placeholder="Enter insurance company"
+              onChange={(e) => setRequisition({ ...requisition, insuranceCompany: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'policyNumber':
+        return (
+          <FormField label="Policy Number">
+            <Input
+              type="text"
+              value={requisition.policyNumber || ''}
+              placeholder="Enter policy number"
+              onChange={(e) => setRequisition({ ...requisition, policyNumber: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'claimNumber':
+        return (
+          <FormField label="Claim Number">
+            <Input
+              type="text"
+              value={requisition.claimNumber || ''}
+              placeholder="Enter claim number"
+              onChange={(e) => setRequisition({ ...requisition, claimNumber: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'surveyorName':
+        return (
+          <FormField label="Surveyor Name">
+            <Input
+              type="text"
+              value={requisition.surveyorName || ''}
+              placeholder="Enter surveyor name"
+              onChange={(e) => setRequisition({ ...requisition, surveyorName: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'surveyorContactNumber':
+        return (
+          <FormField label="Surveyor Contact Number">
+            <Input
+              type="text"
+              inputMode="tel"
+              value={requisition.surveyorContactNumber || ''}
+              placeholder="Enter surveyor contact number"
+              onChange={(e) => setRequisition({ ...requisition, surveyorContactNumber: e.target.value })}
+            />
+          </FormField>
+        );
+      case 'claimApprovalStatus':
+        return (
+          <FormField label="Claim Approval Status">
+            <Select
+              value={requisition.claimApprovalStatus || ''}
+              onChange={(e) =>
+                setRequisition({
+                  ...requisition,
+                  claimApprovalStatus: (e.target.value || undefined) as JobCardData['claimApprovalStatus'],
+                })
+              }
+              options={[
+                { value: '', label: 'Select status' },
+                { value: 'Pending', label: 'Pending' },
+                { value: 'Approved', label: 'Approved' },
+                { value: 'Rejected', label: 'Rejected' },
+              ]}
+            />
+          </FormField>
+        );
+      case 'serviceAdvisorAssigned':
+        return (
+          <div data-tour="job-card-work-allocation-field">
+            <FormField label="Service Advisor">
+              <Select
+                value={requisition.serviceAdvisorAssigned || ''}
+                onChange={(e) => setRequisition({ ...requisition, serviceAdvisorAssigned: e.target.value })}
+                options={getJobCardServiceAdvisorOptions(requisition.serviceAdvisorAssigned)}
+              />
+            </FormField>
+          </div>
+        );
+      case 'floorSupervisorAssigned': {
+        const { options } = getJobCardStaffAssignment(JOB_CARD_FLOOR_SUPERVISOR_ROSTER, requisition.floorSupervisorAssigned);
+        return (
+          <FormField label="Floor Supervisor">
+            <Select
+              value={requisition.floorSupervisorAssigned || ''}
+              onChange={(e) => setRequisition({ ...requisition, floorSupervisorAssigned: e.target.value })}
+              options={options}
+            />
+          </FormField>
+        );
+      }
+      case 'technicianAssigned': {
+        const { options } = getJobCardStaffAssignment(JOB_CARD_TECHNICIAN_ROSTER, requisition.technicianAssigned);
+        return (
+          <FormField label="Technician">
+            <Select
+              value={requisition.technicianAssigned || ''}
+              onChange={(e) => setRequisition({ ...requisition, technicianAssigned: e.target.value })}
+              options={options}
+            />
+          </FormField>
+        );
+      }
+      case 'finalInspectorAssigned': {
+        const { options } = getJobCardStaffAssignment(JOB_CARD_FINAL_INSPECTOR_ROSTER, requisition.finalInspectorAssigned);
+        return (
+          <FormField label="Final Inspector">
+            <Select
+              value={requisition.finalInspectorAssigned || ''}
+              onChange={(e) => setRequisition({ ...requisition, finalInspectorAssigned: e.target.value })}
+              options={options}
+            />
+          </FormField>
+        );
+      }
+      case 'tripType':
+        return (
+          <FormField label="Trip Type">
+            <Select
+              value={requisition.tripType || ''}
+              onChange={(e) =>
+                setRequisition({
+                  ...requisition,
+                  tripType: (e.target.value || undefined) as JobCardData['tripType'],
+                })
+              }
+              options={[
+                { value: '', label: 'Select trip type' },
+                { value: 'Pickup', label: 'Pickup' },
+                { value: 'Drop-off', label: 'Drop-off' },
+                { value: 'Both', label: 'Both' },
+              ]}
+            />
+          </FormField>
+        );
+      case 'estimatedTripDistanceKm':
+        return (
+          <FormField label="Estimated Distance (km)">
+            <Input
+              type="text"
+              inputMode="decimal"
+              value={requisition.estimatedTripDistanceKm != null ? String(requisition.estimatedTripDistanceKm) : ''}
+              placeholder="Enter distance"
+              onChange={(e) => {
+                const digits = e.target.value.replace(/[^\d.]/g, '');
+                setRequisition({ ...requisition, estimatedTripDistanceKm: digits ? Number(digits) : undefined });
+              }}
+            />
+          </FormField>
+        );
+      case 'tripPrice': {
+        const { amountLabel, helpText } = getJobCardTripPriceLabel(requisition.estimatedTripDistanceKm);
+        return (
+          <FormField label="Trip Price" help={helpText}>
+            <Input value={amountLabel} readOnly disabled />
+          </FormField>
+        );
+      }
+      case 'approvalsPlaceholder':
+        return <div className="form-layout-empty">Approvals workflow is coming soon.</div>;
       case 'productGrid':
         return (
           <div data-tour="job-card-product-grid">
             <LineItemsSection
+              variant="part"
               gridId="job-card-product-grid"
               title="Part lines"
               lineLabel="Part line"
@@ -2530,6 +4351,8 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
                 setFormMessage('Resolve the current row errors before adding another line.');
               }}
               setFieldRef={setFieldRef}
+              getRowSelectable={(line) => line.recallPartAction !== 'mandatory-replacement'}
+              isRowDeletable={(line) => line.recallPartAction !== 'mandatory-replacement'}
             />
           </div>
         );
@@ -2537,12 +4360,49 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
         return (
           <div data-tour="job-card-labour-grid">
             <LineItemsSection
+              variant="labour"
               gridId="job-card-labour-grid"
               title="Labour lines"
               lineLabel="Labour line"
               lineLabelPlural="Labour lines"
               emptyState="Add the first labour line to start this Job Card."
               selectionAriaLabel="Select labour lines"
+              headerActions={
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--outline btn--icon-left editable-transaction-grid__add-button"
+                    onClick={handleAutofillLabourLines}
+                    disabled={labourAutofillSuggestionCount === 0}
+                    title={
+                      labourAutofillSuggestionCount > 0
+                        ? `Add ${labourAutofillSuggestionCount} suggested labour line${labourAutofillSuggestionCount === 1 ? '' : 's'}`
+                        : 'No new labour suggestions available'
+                    }
+                  >
+                    <Sparkles size={14} aria-hidden="true" />
+                    Autofill
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--outline btn--icon-left editable-transaction-grid__add-button"
+                    onClick={handleStartAllLabourLines}
+                    disabled={!canStartAnyLabourLine}
+                  >
+                    <Play size={14} aria-hidden="true" />
+                    Start all
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--outline btn--icon-left editable-transaction-grid__add-button"
+                    onClick={handleCompleteAllLabourLines}
+                    disabled={!canCompleteAnyLabourLine}
+                  >
+                    <CheckCircle2 size={14} aria-hidden="true" />
+                    Complete all
+                  </button>
+                </>
+              }
               mobileEditorTitle={(_line, index) => `Labour line ${index + 1}`}
               items={labourLineItems}
               lineErrors={labourLineErrors}
@@ -2644,14 +4504,42 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       return ['Product_Specifications.pdf'];
     }
 
+    if (section.fieldIds.includes('approvalsPlaceholder')) {
+      return [];
+    }
+
+    if (section.fieldIds.includes('claimNumber')) {
+      return [
+        requisition.claimNumber && `Claim: ${requisition.claimNumber}`,
+        requisition.insuranceCompany && `Insurer: ${requisition.insuranceCompany}`,
+        requisition.claimApprovalStatus,
+      ];
+    }
+
     const summaryByField: Record<string, React.ReactNode | null> = {
-      department: requisition.department ? `Department: ${requisition.department}` : null,
-      supplier: requisition.supplier ? `Supplier: ${requisition.supplier}` : null,
-      priority: requisition.priority ? `Priority: ${requisition.priority}` : null,
-      requirementDate: requisition.neededByDate ? `Requirement: ${formatDate(requisition.neededByDate)}` : null,
-      validTillDate: requisition.validTillDate ? `Valid till: ${formatDate(requisition.validTillDate)}` : null,
-      referenceNumber: requisition.referenceNumber ? `Reference: ${requisition.referenceNumber}` : null,
-      remarks: requisition.remarks.trim() ? 'Remarks added' : null,
+      odometerReading: requisition.clusterUnreadable
+        ? 'Odometer unreadable'
+        : requisition.odometerReading != null
+          ? `Odometer: ${formatCount(requisition.odometerReading)} km`
+          : null,
+      serviceType: requisition.serviceType ? `Service: ${requisition.serviceType}` : null,
+      estimatedDeliveryAt: requisition.estimatedDeliveryAt
+        ? `Estimated: ${formatDateTime(requisition.estimatedDeliveryAt).dateLabel}`
+        : null,
+      promisedDeliveryAt: requisition.promisedDeliveryAt
+        ? `Promised: ${formatDateTime(requisition.promisedDeliveryAt).dateLabel}`
+        : null,
+      serviceAdvisorAssigned: requisition.serviceAdvisorAssigned ? `Advisor: ${requisition.serviceAdvisorAssigned}` : null,
+      floorSupervisorAssigned: requisition.floorSupervisorAssigned ? `Supervisor: ${requisition.floorSupervisorAssigned}` : null,
+      technicianAssigned: requisition.technicianAssigned ? `Technician: ${requisition.technicianAssigned}` : 'Technician not assigned',
+      finalInspectorAssigned: requisition.finalInspectorAssigned ? `Inspector: ${requisition.finalInspectorAssigned}` : null,
+      tripType: requisition.tripType ? `Trip: ${requisition.tripType}` : null,
+      estimatedTripDistanceKm:
+        requisition.estimatedTripDistanceKm != null ? `${formatCount(requisition.estimatedTripDistanceKm)} km` : null,
+      tripPrice:
+        requisition.estimatedTripDistanceKm != null
+          ? getJobCardTripPriceLabel(requisition.estimatedTripDistanceKm).amountLabel
+          : null,
     };
 
     return section.fieldIds.map((fieldId) => summaryByField[fieldId]);
@@ -2694,28 +4582,65 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       return 'complete';
     }
 
-    const requiredGeneralFieldsComplete = Boolean(
-      requisition.department &&
-      requisition.supplier &&
-      requisition.priority &&
-      requisition.neededByDate &&
-      requisition.validTillDate
-    );
-    const hasGeneralDetails = Boolean(
-      requisition.department ||
-      requisition.supplier ||
-      requisition.priority ||
-      requisition.neededByDate ||
-      requisition.validTillDate ||
-      requisition.referenceNumber ||
-      requisition.remarks.trim()
-    );
-
-    if (requiredGeneralFieldsComplete) {
-      return 'complete';
+    if (section.fieldIds.includes('approvalsPlaceholder')) {
+      return 'default';
     }
 
-    return hasGeneralDetails ? 'partial' : 'default';
+    if (section.fieldIds.includes('odometerReading')) {
+      if (hasSuspectIdentityOdometer) {
+        return 'error';
+      }
+
+      const isComplete = Boolean(requisition.clusterUnreadable || requisition.odometerReading != null) && Boolean(requisition.serviceType);
+      if (isComplete) {
+        return 'complete';
+      }
+
+      return requisition.odometerReading != null || requisition.serviceType || requisition.clusterUnreadable ? 'partial' : 'default';
+    }
+
+    if (section.fieldIds.includes('claimNumber')) {
+      const coreFields = [
+        requisition.insuranceCompany,
+        requisition.policyNumber,
+        requisition.claimNumber,
+        requisition.claimApprovalStatus,
+      ];
+      const allComplete = coreFields.every(Boolean);
+      const anyFilled = coreFields.some(Boolean) || Boolean(requisition.surveyorName || requisition.surveyorContactNumber);
+
+      if (requisition.claimApprovalStatus === 'Rejected') {
+        return 'error';
+      }
+
+      return allComplete ? 'complete' : anyFilled ? 'partial' : 'default';
+    }
+
+    if (section.fieldIds.includes('estimatedDeliveryAt')) {
+      const hasBoth = Boolean(requisition.estimatedDeliveryAt && requisition.promisedDeliveryAt);
+      const hasAny = Boolean(requisition.estimatedDeliveryAt || requisition.promisedDeliveryAt);
+      return hasBoth ? 'complete' : hasAny ? 'partial' : 'default';
+    }
+
+    if (section.fieldIds.includes('serviceAdvisorAssigned')) {
+      const assignments = [
+        requisition.serviceAdvisorAssigned,
+        requisition.floorSupervisorAssigned,
+        requisition.technicianAssigned,
+        requisition.finalInspectorAssigned,
+      ];
+      const allAssigned = assignments.every(Boolean);
+      const anyAssigned = assignments.some(Boolean);
+      return allAssigned ? 'complete' : anyAssigned ? 'partial' : 'default';
+    }
+
+    if (section.fieldIds.includes('tripType')) {
+      const hasBoth = Boolean(requisition.tripType && requisition.estimatedTripDistanceKm != null);
+      const hasAny = Boolean(requisition.tripType || requisition.estimatedTripDistanceKm != null);
+      return hasBoth ? 'complete' : hasAny ? 'partial' : 'default';
+    }
+
+    return 'default';
   };
 
   const getSectionStateLabel = (section: FormLayoutSection) => {
@@ -2743,16 +4668,24 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     return section.label;
   };
   const getSectionDescription = (section: FormLayoutSection) => {
-    if (section.fieldIds.includes('productGrid')) {
-      return 'Add part lines, quantities, dates, and line remarks.';
-    }
-    if (section.fieldIds.includes('labourGrid')) {
-      return 'Add labour lines, quantities, dates, and line remarks.';
+    if (section.fieldIds.includes('productGrid') || section.fieldIds.includes('labourGrid')) {
+      return undefined;
     }
     if (section.fieldIds.includes('attachments')) {
       return 'Keep supporting files and notes with this Job Card.';
     }
-    return 'Capture requester, supplier, priority, and validity details.';
+    if (
+      section.fieldIds.includes('odometerReading') ||
+      section.fieldIds.includes('estimatedDeliveryAt') ||
+      section.fieldIds.includes('serviceAdvisorAssigned') ||
+      section.fieldIds.includes('tripType')
+    ) {
+      return undefined;
+    }
+    if (section.fieldIds.includes('approvalsPlaceholder')) {
+      return 'Approval workflow details will appear here.';
+    }
+    return undefined;
   };
   const renderSectionBody = (sectionId: string, section: FormLayoutSection) => (
     <div
@@ -2859,6 +4792,14 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
             return null;
           }
 
+          if (
+            !isLayoutEditing &&
+            sectionId === 'job-card-accident-insurance' &&
+            !isAccidentInsuranceServiceType(requisition.serviceType)
+          ) {
+            return null;
+          }
+
           return (
             <React.Fragment key={sectionId}>
               {isLayoutEditing && (
@@ -2873,14 +4814,24 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
               {isLayoutEditing ? (
                 renderLayoutEditSection(sectionId, section, sectionIndex, currentTab.id)
               ) : (
-                <div className="create-pr-master-section">
+                <div
+                  className={cn(
+                    'create-pr-master-section',
+                    JOB_CARD_COMPACT_SECTION_IDS.includes(sectionId) && 'job-card-compact-section'
+                  )}
+                >
                   <MasterFormAccordionSection
                     title={getSectionTitle(section)}
                     description={getSectionDescription(section)}
-                    defaultOpen
+                    {...(JOB_CARD_IDENTITY_SECTION_IDS.includes(sectionId)
+                      ? {
+                          open: activeIdentitySectionId === sectionId,
+                          onToggle: (open: boolean) => setActiveIdentitySectionId(open ? sectionId : null),
+                        }
+                      : { defaultOpen: true })}
                     state={getSectionState(section)}
                     stateLabel={getSectionStateLabel(section)}
-                    statePresentation="label"
+                    statePresentation={JOB_CARD_COMPACT_SECTION_IDS.includes(sectionId) ? 'icon' : 'label'}
                     summary={<MasterFormSectionSummary items={getSectionSummaryItems(section)} />}
                   >
                     {renderSectionBody(sectionId, section)}
@@ -2942,77 +4893,1592 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
     };
   })();
 
-  const shouldCollapseProductHeader = effectiveActiveTab === 'product' && isProductHeaderCollapsed;
   const pageTitle = configurationMode
     ? 'Configure Job Card Layout'
     : editingDocument
       ? 'Edit Job Card'
       : 'New Job Card';
+  type QuickLinkItem = {
+    id: string;
+    label: string;
+    icon: LucideIcon;
+    enabled: boolean;
+    disabledHint?: string;
+  };
+
+  const quickLinkGroups: Array<{ id: string; title: string; items: QuickLinkItem[] }> = [
+    {
+      id: 'enquiry',
+      title: 'Enquiry',
+      items: [{ id: 'workshop-enquiry', label: 'Workshop enquiry', icon: Search, enabled: true }],
+    },
+    {
+      id: 'create',
+      title: 'Create',
+      items: [
+        { id: 'spare-issue', label: 'Create Spare Issue', icon: Package, enabled: hasAvailableParts, disabledHint: 'no parts' },
+        { id: 'wpo', label: 'Create WPO', icon: Send, enabled: hasOutsideLabour, disabledHint: 'no outside labour' },
+        { id: 'wpi', label: 'Create WPI', icon: Receipt, enabled: hasOutsideLabour, disabledHint: 'no outside labour' },
+        {
+          id: 'job-card-invoice',
+          label: 'Create Jobcard Invoice',
+          icon: FileCheck,
+          enabled: isReadyForInvoice,
+          disabledHint: 'mark RFI first',
+        },
+      ],
+    },
+  ];
+
+  const priorityReasonLabel = requisition.priorityReason
+    ? JOB_CARD_PRIORITY_REASON_OPTIONS.find((option) => option.value === requisition.priorityReason)?.label
+    : undefined;
+
+  const handleTogglePriorityFlag = () => {
+    if (requisition.priorityFlaggedAt) {
+      setRequisition({ ...requisition, priorityFlaggedAt: undefined });
+    } else {
+      // Starting a fresh priority episode always resets any stale delay reason from a previous SLA cycle;
+      // priorityReason (the "why") deliberately persists across toggles so a rapid re-flag doesn't lose it.
+      setRequisition({ ...requisition, priorityFlaggedAt: new Date().toISOString(), priorityDelayReason: undefined });
+    }
+  };
+
+  const handleSelectPriorityReason = (reason: JobCardPriorityReason) => {
+    setRequisition({ ...requisition, priorityReason: reason });
+  };
+
+  const handleClearPriorityReason = () => {
+    setRequisition({ ...requisition, priorityReason: undefined });
+  };
+
+  const handleSelectPriorityDelayReason = (reason: JobCardPriorityDelayReason) => {
+    setRequisition({ ...requisition, priorityDelayReason: reason });
+  };
+
+  const renderPriorityFlagControl = () => {
+    const isFlagged = Boolean(requisition.priorityFlaggedAt);
+
+    const flagButton = (
+      <button
+        type="button"
+        onClick={handleTogglePriorityFlag}
+        className={cn(
+          'job-card-quick-link__trigger',
+          'job-card-priority-flag__trigger',
+          isFlagged && 'job-card-priority-flag__trigger--active'
+        )}
+        aria-pressed={isFlagged}
+        aria-label={isFlagged ? 'Remove priority flag' : 'Mark as priority'}
+        title={isFlagged ? 'Remove priority flag' : 'Mark as priority'}
+      >
+        <Flag size={16} aria-hidden="true" />
+      </button>
+    );
+
+    if (!isFlagged) {
+      return <div className="job-card-priority-flag">{flagButton}</div>;
+    }
+
+    return (
+      <div className="job-card-priority-flag job-card-priority-flag--active">
+        <PriorityReasonPopover
+          reason={requisition.priorityReason}
+          onSelect={handleSelectPriorityReason}
+          onClear={handleClearPriorityReason}
+        >
+          <button type="button" className="job-card-priority-flag__chip">
+            {priorityReasonLabel ? `Priority · ${priorityReasonLabel}` : 'Priority'}
+          </button>
+        </PriorityReasonPopover>
+        {flagButton}
+      </div>
+    );
+  };
+
   const renderDocumentActions = () => (
     <div className="transaction-create-action-cluster">
-      <button type="button" onClick={handleDiscardRequest} className="btn btn--outline">
-        Discard
-      </button>
-      <button type="button" onClick={handleSave} className="btn btn--primary" data-tour="job-card-save-button">
-        Save
-      </button>
-    </div>
-  );
+      {renderPriorityFlagControl()}
+      <div ref={quickLinkMenuRef} className="job-card-quick-link">
+        <button
+          type="button"
+          onClick={() => setIsQuickLinkMenuOpen((current) => !current)}
+          className="job-card-quick-link__trigger"
+          aria-expanded={isQuickLinkMenuOpen}
+          aria-label="Open quick links"
+        >
+          <Link2 size={16} aria-hidden="true" />
+        </button>
 
-  const renderQuantitySummaryBar = () => (
-    <div
-      ref={quantitySummaryBarRef}
-      className={cn(
-        'create-pr-summary-bar',
-        isCompactCreateActionsViewport && 'create-pr-summary-bar--with-actions',
-        isBottomFixedTabs && 'create-pr-summary-bar--with-bottom-tabs'
-      )}
-    >
-      <div className="create-pr-summary-shell">
-        <div className="create-pr-summary-intelligence" aria-live="polite">
-          <span
-            className={cn(
-              'create-pr-summary-status-chip',
-              `create-pr-summary-status-chip--${quantityFooterState.tone}`
-            )}
-          >
-            {quantityFooterState.label}
-          </span>
-          <span className="create-pr-summary-context">{quantityFooterState.context}</span>
-        </div>
+        {isQuickLinkMenuOpen && (
+          <div className="job-card-quick-link__menu" role="menu" aria-label="Quick links">
+            {quickLinkGroups.map((group, groupIndex) => (
+              <div
+                key={group.id}
+                className={cn(
+                  'job-card-quick-link__section',
+                  groupIndex > 0 && 'job-card-quick-link__section--divided'
+                )}
+              >
+                <span className="job-card-quick-link__section-title">{group.title}</span>
+                {group.items.map((item) => {
+                  const ItemIcon = item.icon;
 
-        <div className="create-pr-summary-metric create-pr-summary-metric--right">
-          <span className="create-pr-summary-label">Total requested qty</span>
-          <span className="create-pr-summary-value">{formatCount(totalRequestedQty)}</span>
-        </div>
-
-        <div className="create-pr-summary-divider" aria-hidden="true" />
-
-        <div className="create-pr-summary-metric create-pr-summary-metric--emphasis create-pr-summary-metric--right">
-          <span className="create-pr-summary-label">Total pending qty</span>
-          <div className="create-pr-summary-net-row">
-            <button
-              type="button"
-              className="create-pr-summary-trigger"
-              onClick={() => setIsQuantityDrawerOpen(true)}
-              aria-label={`Open quantity breakdown, total pending quantity ${formatCount(totalPendingQty)}`}
-            >
-              <span className="create-pr-summary-value create-pr-summary-value--accent">
-                {formatCount(totalPendingQty)}
-              </span>
-              <ChevronRight size={18} className="create-pr-summary-chevron" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        {isCompactCreateActionsViewport && (
-          <div className="create-pr-summary-actions">
-            {renderDocumentActions()}
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      className="job-card-quick-link__item"
+                      disabled={!item.enabled}
+                      onClick={() => setIsQuickLinkMenuOpen(false)}
+                    >
+                      <ItemIcon size={15} className="job-card-quick-link__item-icon" aria-hidden="true" />
+                      <span className="job-card-quick-link__item-label">{item.label}</span>
+                      {item.enabled ? (
+                        <ChevronRight
+                          size={14}
+                          className="job-card-quick-link__item-chevron"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        item.disabledHint && (
+                          <span className="job-card-quick-link__item-hint">{item.disabledHint}</span>
+                        )
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         )}
       </div>
+
+      <button type="button" onClick={handleSave} className="btn btn--primary" data-tour="job-card-save-button">
+        Save
+      </button>
+
+      <button
+        type="button"
+        className="job-card-header-overflow__trigger"
+        aria-disabled="true"
+        aria-label="More actions (coming soon)"
+        title="More actions coming soon"
+      >
+        <MoreVertical size={16} aria-hidden="true" />
+      </button>
     </div>
   );
+
+  const renderHeaderIdentity = () => {
+    const vehicleTitle = [requisition.vehicleModel, requisition.vehicleColor].filter(Boolean).join(' · ');
+    const customerLine = [requisition.customerName, requisition.serviceType].filter(Boolean).join(' · ');
+    const lifecycleProgress = getJobCardLifecycleProgress(requisition.lifecycleTimeline);
+    const headerStatusLabel = lifecycleProgress.hasAnyStage
+      ? JOB_CARD_LIFECYCLE_STAGES[lifecycleProgress.currentStageIndex]
+      : getHeaderStatusLabel(requisition.status);
+
+    return (
+      <div className="job-card-create-header__identity-content">
+        {requisition.vehicleRegistration && (
+          <button
+            type="button"
+            className="job-card-intake-plate job-card-create-header__reg-trigger"
+            onClick={() => setIsVehicleDetailsDrawerOpen(true)}
+            aria-label="View customer 360 profile"
+          >
+            <span className="job-card-intake-plate__slab">IND</span>
+            <span className="job-card-intake-plate__number">{requisition.vehicleRegistration}</span>
+          </button>
+        )}
+
+        <div className="job-card-create-header__vehicle-wrap">
+          <div className="job-card-create-header__vehicle-row">
+            <h1 className="brand-page-title job-card-create-header__vehicle-title">{vehicleTitle || pageTitle}</h1>
+            <button
+              type="button"
+              className="job-card-create-header__status job-card-create-header__status-trigger"
+              onClick={() => setIsStatusTimelineDrawerOpen(true)}
+              aria-label="View status timeline"
+            >
+              {headerStatusLabel}
+            </button>
+          </div>
+
+          {customerLine && <p className="job-card-create-header__customer-line">{customerLine}</p>}
+        </div>
+      </div>
+    );
+  };
+
+  const renderStatusTimelineSummary = () => {
+    const { entryByStage } = getJobCardLifecycleProgress(requisition.lifecycleTimeline);
+    const openTimestamp = entryByStage.get('Open')?.timestamp;
+
+    if (!openTimestamp) {
+      return null;
+    }
+
+    const deliveredTimestamp = entryByStage.get('Delivered')?.timestamp;
+
+    return (
+      <p className="job-card-status-timeline__summary">
+        Opened {formatDateTime(openTimestamp).dateLabel}, {formatDateTime(openTimestamp).timeLabel}
+        {deliveredTimestamp ? (
+          <>
+            {' '}
+            · Delivered {formatDateTime(deliveredTimestamp).dateLabel}, {formatDateTime(deliveredTimestamp).timeLabel} ·
+            total cycle time{' '}
+            <strong className="job-card-status-timeline__summary-strong">
+              {getElapsedSinceLabel(openTimestamp, new Date(deliveredTimestamp))}
+            </strong>
+          </>
+        ) : (
+          <>
+            {' '}
+            · in progress · elapsed{' '}
+            <strong className="job-card-status-timeline__summary-strong">{getElapsedSinceLabel(openTimestamp)}</strong>
+          </>
+        )}
+      </p>
+    );
+  };
+
+  const renderStatusTimeline = () => {
+    const { entryByStage, currentStageIndex, hasAnyStage, isJourneyComplete } = getJobCardLifecycleProgress(
+      requisition.lifecycleTimeline
+    );
+    const openTimestamp = entryByStage.get('Open')?.timestamp;
+
+    if (!openTimestamp) {
+      return (
+        <div className="job-card-status-timeline">
+          <p className="job-card-status-timeline__empty">Timeline not yet recorded for this job card.</p>
+        </div>
+      );
+    }
+
+    const now = new Date();
+
+    type StageDuration = { ms: number; kind: 'settled' | 'ongoing' };
+    const durationByIndex = new Map<number, StageDuration>();
+
+    JOB_CARD_LIFECYCLE_STAGES.forEach((stage, index) => {
+      const entry = entryByStage.get(stage);
+      if (!entry) {
+        return;
+      }
+
+      if (index < currentStageIndex) {
+        let nextEntry: JobCardLifecycleEntry | undefined;
+        for (let cursor = index + 1; cursor <= currentStageIndex; cursor += 1) {
+          const candidate = entryByStage.get(JOB_CARD_LIFECYCLE_STAGES[cursor]);
+          if (candidate) {
+            nextEntry = candidate;
+            break;
+          }
+        }
+        if (nextEntry) {
+          const ms = Math.max(0, new Date(nextEntry.timestamp).getTime() - new Date(entry.timestamp).getTime());
+          durationByIndex.set(index, { ms, kind: 'settled' });
+        }
+      } else if (index === currentStageIndex && !isJourneyComplete) {
+        const ms = Math.max(0, now.getTime() - new Date(entry.timestamp).getTime());
+        durationByIndex.set(index, { ms, kind: 'ongoing' });
+      }
+    });
+
+    const maxSettled = Array.from(durationByIndex.values())
+      .filter((duration) => duration.kind === 'settled')
+      .reduce((max, duration) => (duration.ms > max ? duration.ms : max), 0);
+
+    const getBarPercent = (duration: StageDuration | undefined): number => {
+      if (!duration) {
+        return 0;
+      }
+      if (duration.kind === 'ongoing') {
+        return maxSettled > 0 ? Math.min(100, (duration.ms / maxSettled) * 100) : 100;
+      }
+      return maxSettled > 0 ? Math.max(4, (duration.ms / maxSettled) * 100) : 4;
+    };
+
+    return (
+      <div className="job-card-status-timeline">
+        <div className="job-card-status-timeline__stage-durations">
+          <span className="job-card-status-timeline__stage-durations-label">Time in each stage</span>
+          {JOB_CARD_LIFECYCLE_STAGES.map((stage, index) => {
+            const duration = durationByIndex.get(index);
+
+            return (
+              <div key={stage} className="job-card-status-timeline__duration-row">
+                <span className="job-card-status-timeline__duration-label">{stage}</span>
+                <span className="job-card-status-timeline__duration-track">
+                  {duration && (
+                    <span
+                      className={cn(
+                        'job-card-status-timeline__duration-bar',
+                        duration.kind === 'ongoing' && 'job-card-status-timeline__duration-bar--ongoing'
+                      )}
+                      style={{ width: `${getBarPercent(duration)}%` }}
+                    />
+                  )}
+                </span>
+                <span className="job-card-status-timeline__duration-value">
+                  {duration ? formatDurationShort(duration.ms) : '—'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="job-card-status-timeline__divider" />
+
+        <div className="job-card-status-timeline__list">
+          {JOB_CARD_LIFECYCLE_STAGES.map((stage, index) => {
+            const entry = entryByStage.get(stage);
+            const stageState: 'complete' | 'current' | 'upcoming' = !hasAnyStage
+              ? 'upcoming'
+              : index < currentStageIndex
+                ? 'complete'
+                : index === currentStageIndex
+                  ? isJourneyComplete
+                    ? 'complete'
+                    : 'current'
+                  : 'upcoming';
+
+            return (
+              <div
+                key={stage}
+                className={cn('job-card-status-timeline__item', `job-card-status-timeline__item--${stageState}`)}
+              >
+                <div className="job-card-status-timeline__marker">
+                  <span className="job-card-status-timeline__dot">
+                    {stageState === 'complete' && <CheckCircle2 size={14} />}
+                  </span>
+                  {index < JOB_CARD_LIFECYCLE_STAGES.length - 1 && (
+                    <span className="job-card-status-timeline__connector" />
+                  )}
+                </div>
+                <div className="job-card-status-timeline__content">
+                  <span className="job-card-status-timeline__label">{stage}</span>
+                  <span className="job-card-status-timeline__timestamp">
+                    {entry
+                      ? `${formatDateTime(entry.timestamp).dateLabel}, ${formatDateTime(entry.timestamp).timeLabel}`
+                      : 'Pending'}
+                  </span>
+                  {entry?.performedBy && (
+                    <span className="job-card-status-timeline__actor">{entry.performedBy}</span>
+                  )}
+                  {entry?.subEvents && entry.subEvents.length > 0 ? (
+                    <ul className="job-card-status-timeline__sub-events">
+                      {entry.subEvents.map((subEvent) => (
+                        <li key={`${stage}-${subEvent.timestamp}`} className="job-card-status-timeline__sub-event">
+                          <span className="job-card-status-timeline__sub-event-time">
+                            {formatDateTime(subEvent.timestamp).timeLabel}
+                          </span>
+                          <div className="job-card-status-timeline__sub-event-body">
+                            <span className="job-card-status-timeline__sub-event-description">
+                              {subEvent.description}
+                            </span>
+                            {subEvent.performedBy && (
+                              <span className="job-card-status-timeline__sub-event-actor">
+                                {subEvent.performedBy}
+                              </span>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="job-card-status-timeline__footnote">
+          Absolute date and time is the record of fact. Relative durations shown alongside are for operational reading
+          only — where the two disagree, the timestamp governs.
+        </p>
+      </div>
+    );
+  };
+
+  const renderCustomerProfileIdentity = () => {
+    const stats: string[] = [];
+    if (customerProfile.customerSince) {
+      stats.push(`Since ${customerProfile.customerSince}`);
+    }
+    if (customerProfile.totalVisitCount != null) {
+      stats.push(`${customerProfile.totalVisitCount} visit${customerProfile.totalVisitCount === 1 ? '' : 's'}`);
+    }
+    stats.push(`${customerProfile.vehicles.length} vehicle${customerProfile.vehicles.length === 1 ? '' : 's'}`);
+    if (requisition.vehicleRegistration) {
+      stats.push(requisition.vehicleRegistration);
+    }
+    if (customerProfile.usualAdvisor) {
+      stats.push(`usual advisor ${customerProfile.usualAdvisor}`);
+    }
+
+    return (
+      <div className="job-card-customer-profile__identity">
+        {customerProfile.loyaltyTier && (
+          <span
+            className={cn(
+              'job-card-customer-profile__tier',
+              `job-card-customer-profile__tier--${customerProfile.loyaltyTier.toLowerCase()}`
+            )}
+          >
+            {customerProfile.loyaltyTier}
+          </span>
+        )}
+        {stats.map((stat) => (
+          <span key={stat} className="job-card-customer-profile__identity-stat">
+            {stat}
+          </span>
+        ))}
+      </div>
+    );
+  };
+
+  const renderCustomerProfileEscalationSummary = () => {
+    const escalation = customerProfile.escalation;
+    if (!escalation) {
+      return null;
+    }
+
+    return (
+      <button
+        type="button"
+        className="job-card-customer-profile__escalation-summary"
+        aria-expanded={isEscalationExpanded}
+        aria-controls="customer-profile-escalation-detail"
+        onClick={() => setIsEscalationExpanded((current) => !current)}
+      >
+        <AlertTriangle size={14} aria-hidden="true" />
+        <span className="job-card-customer-profile__escalation-title">Open escalation · {escalation.stage}</span>
+        <span className="job-card-customer-profile__escalation-age">
+          {getElapsedSinceLabel(escalation.raisedOn)} open
+        </span>
+        <span className="job-card-customer-profile__escalation-chevron" aria-hidden="true">
+          {isEscalationExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </span>
+      </button>
+    );
+  };
+
+  const renderCustomerProfileEscalationDetail = () => {
+    const escalation = customerProfile.escalation;
+    if (!escalation) {
+      return null;
+    }
+
+    return (
+      <div id="customer-profile-escalation-detail" className="job-card-customer-profile__escalation-detail">
+        <div className="transaction-preview__field-grid">
+          <div className="transaction-preview__field">
+            <span className="transaction-preview__label">Raised</span>
+            <span className="transaction-preview__value">{formatDate(escalation.raisedOn)}</span>
+          </div>
+          <div className="transaction-preview__field">
+            <span className="transaction-preview__label">Assigned to</span>
+            <span className="transaction-preview__value">{escalation.assignedTo}</span>
+          </div>
+          <div className="transaction-preview__field">
+            <span className="transaction-preview__label">Stage</span>
+            <span className="transaction-preview__value">{escalation.stage}</span>
+          </div>
+          <div className="transaction-preview__field">
+            <span className="transaction-preview__label">Last contacted</span>
+            <span className="transaction-preview__value">
+              {escalation.lastContactedOn ? formatDate(escalation.lastContactedOn) : '—'}
+            </span>
+          </div>
+          <div className="transaction-preview__field">
+            <span className="transaction-preview__label">Amount in dispute</span>
+            <span className="transaction-preview__value">
+              {escalation.amountInDispute != null
+                ? formatCustomerProfileAmount(escalation.amountInDispute, escalation.currency)
+                : '—'}
+            </span>
+          </div>
+        </div>
+        <p className="job-card-customer-profile__escalation-reason">{escalation.reason}</p>
+      </div>
+    );
+  };
+
+  const handleCustomerProfileTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const navigableKeys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!navigableKeys.includes(event.key)) {
+      return;
+    }
+
+    event.preventDefault();
+    const currentIndex = CUSTOMER_PROFILE_TABS.findIndex((tab) => tab.id === customerProfileTab);
+    const lastIndex = CUSTOMER_PROFILE_TABS.length - 1;
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? lastIndex
+          : event.key === 'ArrowLeft'
+            ? currentIndex === 0 ? lastIndex : currentIndex - 1
+            : currentIndex === lastIndex ? 0 : currentIndex + 1;
+
+    setCustomerProfileTab(CUSTOMER_PROFILE_TABS[nextIndex].id);
+    const tabButtons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabButtons?.[nextIndex]?.focus();
+  };
+
+  const renderCustomerProfileTabs = () => (
+    <div className="job-card-customer-profile__tabs" role="tablist" aria-label="Customer profile sections">
+      {CUSTOMER_PROFILE_TABS.map((tab) => {
+        const isActive = tab.id === customerProfileTab;
+        const count =
+          tab.id === 'vehicles'
+            ? customerProfile.vehicles.length
+            : tab.id === 'history'
+              ? customerProfile.visits.length
+              : null;
+        const TabIcon = tab.icon;
+
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            id={`customer-profile-tab-${tab.id}`}
+            aria-selected={isActive}
+            aria-controls={`customer-profile-panel-${tab.id}`}
+            tabIndex={isActive ? 0 : -1}
+            className={cn('job-card-customer-profile__tab', isActive && 'job-card-customer-profile__tab--active')}
+            onClick={() => setCustomerProfileTab(tab.id)}
+            onKeyDown={handleCustomerProfileTabKeyDown}
+          >
+            <TabIcon size={14} aria-hidden="true" />
+            {tab.label}
+            {count != null && <span className="job-card-customer-profile__tab-count">{count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderCustomerProfileOverview = () => {
+    const health = customerProfile.health;
+    const continuity = getAdvisorContinuity(customerProfile, requisition.serviceAdvisorAssigned);
+    const opportunities = getUpsellOpportunities(customerProfile);
+
+    return (
+      <div className="job-card-customer-profile__overview-grid">
+        {opportunities.length > 0 && (
+          <div className="job-card-customer-profile__card job-card-customer-profile__card--opportunity">
+            <div className="job-card-customer-profile__card-header">
+              <span className="job-card-customer-profile__card-icon job-card-customer-profile__card-icon--opportunity">
+                <Sparkles size={14} aria-hidden="true" />
+              </span>
+              <span className="job-card-customer-profile__section-title">Opportunities</span>
+            </div>
+            <ul className="job-card-customer-profile__opportunity-list">
+              {opportunities.map((opportunity) => (
+                <li
+                  key={opportunity.id}
+                  className={cn(
+                    'job-card-customer-profile__opportunity-item',
+                    `job-card-customer-profile__opportunity-item--${opportunity.tone}`
+                  )}
+                >
+                  <span className="job-card-customer-profile__opportunity-vehicle">{opportunity.vehicleReg}</span>{' '}
+                  {opportunity.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="job-card-customer-profile__card">
+          <div className="job-card-customer-profile__card-header">
+            <span className="job-card-customer-profile__card-icon job-card-customer-profile__card-icon--health">
+              <Activity size={14} aria-hidden="true" />
+            </span>
+            <span className="job-card-customer-profile__section-title">Relationship health</span>
+          </div>
+          {health.state === 'no-surveys' ? (
+            <p className="job-card-customer-profile__empty">{health.note}</p>
+          ) : (
+            <div
+              className={cn(
+                'job-card-customer-profile__health',
+                `job-card-customer-profile__health--${health.label.toLowerCase()}`
+              )}
+            >
+              <div className="job-card-customer-profile__health-score">
+                <span className="job-card-customer-profile__health-value">{health.score}</span>
+                <span className="job-card-customer-profile__health-scale">/10</span>
+                <span className="job-card-customer-profile__health-verdict">{health.label}</span>
+              </div>
+              <span
+                className="job-card-customer-profile__health-meter"
+                role="img"
+                aria-label={`Relationship health ${health.score} out of 10 — ${health.label}`}
+              >
+                <span
+                  className="job-card-customer-profile__health-meter-fill"
+                  style={{ width: `${health.score * 10}%` }}
+                />
+              </span>
+              {(health.caveat || health.lastSurvey) && (
+                <p className="job-card-customer-profile__health-note">
+                  {health.caveat}
+                  {health.lastSurvey && (
+                    <>
+                      {health.caveat ? ' ' : ''}
+                      Last survey, {formatDate(health.lastSurvey.date)}: &ldquo;{health.lastSurvey.quote}&rdquo;
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="job-card-customer-profile__card">
+          <div className="job-card-customer-profile__card-header">
+            <span className="job-card-customer-profile__card-icon job-card-customer-profile__card-icon--visit">
+              <UserCheck size={14} aria-hidden="true" />
+            </span>
+            <span className="job-card-customer-profile__section-title">This visit</span>
+          </div>
+          <p className="job-card-customer-profile__visit-type">{requisition.serviceType || 'Not on file'}</p>
+          {continuity ? (
+            <p
+              className={cn(
+                'job-card-customer-profile__note',
+                continuity.isSameAdvisor
+                  ? 'job-card-customer-profile__note--positive'
+                  : 'job-card-customer-profile__note--caution'
+              )}
+            >
+              {continuity.isSameAdvisor ? (
+                <CheckCircle2 size={13} aria-hidden="true" />
+              ) : (
+                <AlertTriangle size={13} aria-hidden="true" />
+              )}
+              {continuity.isSameAdvisor
+                ? `Today's advisor is ${continuity.todaysAdvisor} — also their usual advisor.`
+                : `Today's advisor is ${continuity.todaysAdvisor} — usually served by ${continuity.usualAdvisor}.`}
+            </p>
+          ) : (
+            <p className="job-card-customer-profile__empty">Advisor history not on file yet.</p>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderCustomerProfileContact = () => {
+    const contact = customerProfile.contact;
+
+    return (
+      <div className="job-card-customer-profile__contact-list">
+        {contact.phones.map((phone) => (
+          <div key={phone.label} className="job-card-customer-profile__contact-row">
+            <span className="job-card-customer-profile__contact-icon">
+              <Phone size={14} aria-hidden="true" />
+            </span>
+            <div className="job-card-customer-profile__contact-body">
+              <div className="job-card-customer-profile__contact-head">
+                <span className="job-card-customer-profile__contact-label">{phone.label} mobile</span>
+                <div className="job-card-customer-profile__contact-actions">
+                  <button
+                    type="button"
+                    className="job-card-customer-profile__contact-action"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(phone.number);
+                    }}
+                  >
+                    <Copy size={12} aria-hidden="true" /> Copy
+                  </button>
+                </div>
+              </div>
+              <div className="job-card-customer-profile__contact-value-row">
+                <span className="job-card-customer-profile__contact-value">{phone.number}</span>
+                {phone.verification.state === 'verified' && (
+                  <span className="job-card-customer-profile__flag job-card-customer-profile__flag--ok">
+                    <CheckCircle2 size={11} aria-hidden="true" /> OTP-verified ·{' '}
+                    {formatDate(phone.verification.verifiedOn)}
+                  </span>
+                )}
+              </div>
+              {phone.consent === 'dnd-registered' && (
+                <p className="job-card-customer-profile__contact-advice job-card-customer-profile__contact-advice--danger">
+                  <ShieldAlert size={13} aria-hidden="true" />
+                  {phone.consentGuidance ?? 'DND registered — avoid promotional SMS on this number.'}
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {contact.phones.length < 2 && (
+          <div className="job-card-customer-profile__contact-row">
+            <span className="job-card-customer-profile__contact-icon">
+              <Phone size={14} aria-hidden="true" />
+            </span>
+            <div className="job-card-customer-profile__contact-body">
+              <div className="job-card-customer-profile__contact-head">
+                <span className="job-card-customer-profile__contact-label">Alternate mobile</span>
+                <div className="job-card-customer-profile__contact-actions">
+                  <button
+                    type="button"
+                    className="job-card-customer-profile__contact-action"
+                    aria-disabled="true"
+                    title="Adding an alternate number is coming soon"
+                  >
+                    <Plus size={12} aria-hidden="true" /> Add
+                  </button>
+                </div>
+              </div>
+              <span className="job-card-customer-profile__contact-value job-card-customer-profile__contact-value--empty">
+                Not on record
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="job-card-customer-profile__contact-row">
+          <span className="job-card-customer-profile__contact-icon">
+            <Mail size={14} aria-hidden="true" />
+          </span>
+          <div className="job-card-customer-profile__contact-body">
+            <div className="job-card-customer-profile__contact-head">
+              <span className="job-card-customer-profile__contact-label">Email</span>
+              {contact.email && contact.email.verification.state === 'failed' && (
+                <div className="job-card-customer-profile__contact-actions">
+                  <button
+                    type="button"
+                    className="job-card-customer-profile__contact-action"
+                    aria-disabled="true"
+                    title="Resending verification is coming soon"
+                  >
+                    Resend
+                  </button>
+                </div>
+              )}
+            </div>
+            {contact.email ? (
+              <>
+                <span className="job-card-customer-profile__contact-value">{contact.email.address}</span>
+                {contact.email.verification.state === 'failed' && (
+                  <p className="job-card-customer-profile__contact-advice job-card-customer-profile__contact-advice--warning">
+                    <AlertTriangle size={13} aria-hidden="true" />
+                    Not verified — {contact.email.verification.note.toLowerCase()},{' '}
+                    {formatDate(contact.email.verification.failedOn)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <span className="job-card-customer-profile__contact-value job-card-customer-profile__contact-value--empty">
+                Not on record
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="job-card-customer-profile__contact-row">
+          <span className="job-card-customer-profile__contact-icon">
+            <MapPin size={14} aria-hidden="true" />
+          </span>
+          <div className="job-card-customer-profile__contact-body">
+            <span className="job-card-customer-profile__contact-label">Billing address</span>
+            <span
+              className={cn(
+                'job-card-customer-profile__contact-value',
+                !contact.billingAddress && 'job-card-customer-profile__contact-value--empty'
+              )}
+            >
+              {contact.billingAddress ?? 'Not on record'}
+            </span>
+          </div>
+        </div>
+
+        <div className="job-card-customer-profile__contact-row">
+          <span className="job-card-customer-profile__contact-icon" aria-hidden="true" />
+          <div className="job-card-customer-profile__contact-body">
+            <span className="job-card-customer-profile__contact-label">Preferred language</span>
+            <span
+              className={cn(
+                'job-card-customer-profile__contact-value',
+                !contact.preferredLanguage && 'job-card-customer-profile__contact-value--empty'
+              )}
+            >
+              {contact.preferredLanguage ?? 'Not on record'}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderCustomerProfileVehicles = () => {
+    const vehicles = [...customerProfile.vehicles].sort(
+      (a, b) => Number(b.isCurrentVisit) - Number(a.isCurrentVisit)
+    );
+
+    if (vehicles.length === 0) {
+      return <p className="job-card-customer-profile__empty">No vehicles on file for this customer.</p>;
+    }
+
+    const coverageFlagClass: Record<string, string> = {
+      active: 'job-card-customer-profile__flag--ok',
+      'expiring-soon': 'job-card-customer-profile__flag--warn',
+      expired: 'job-card-customer-profile__flag--danger',
+      'not-covered': 'job-card-customer-profile__flag--neutral',
+    };
+
+    return (
+      <div className="job-card-customer-profile__vehicles">
+        {vehicles.map((vehicle) => {
+          const status = getVehicleStatusPresentation(vehicle);
+          const modelLine = [vehicle.variant, vehicle.color].filter(Boolean).join(' · ');
+          const coverage = customerProfile.isSeeded
+            ? [
+                { label: 'Warranty', state: getCoverageState(vehicle.warrantyExpiryDate) },
+                { label: 'AMC', state: getCoverageState(vehicle.amcExpiryDate) },
+                { label: 'Insurance', state: getCoverageState(vehicle.insuranceValidTill ?? null) },
+              ]
+            : [
+                { label: 'Warranty', state: { tone: 'not-covered' as const, label: 'Not on file', expiryDate: null } },
+                { label: 'AMC', state: { tone: 'not-covered' as const, label: 'Not on file', expiryDate: null } },
+                { label: 'Insurance', state: { tone: 'not-covered' as const, label: 'Not on file', expiryDate: null } },
+              ];
+
+          return (
+            <article
+              key={vehicle.id}
+              className={cn(
+                'job-card-customer-profile__vehicle',
+                vehicle.isCurrentVisit && 'job-card-customer-profile__vehicle--current'
+              )}
+            >
+              <div className="job-card-customer-profile__vehicle-head">
+                <span className="job-card-customer-profile__vehicle-reg">{vehicle.registrationNumber}</span>
+                {vehicle.isCurrentVisit && (
+                  <span className="job-card-customer-profile__vehicle-tag">Current visit</span>
+                )}
+              </div>
+              <p className="job-card-customer-profile__vehicle-model">
+                {vehicle.model}
+                {modelLine ? ` · ${modelLine}` : ''}
+              </p>
+              <p
+                className={cn(
+                  'job-card-customer-profile__vehicle-status',
+                  `job-card-customer-profile__vehicle-status--${status.tone}`
+                )}
+              >
+                <Clock size={12} aria-hidden="true" />
+                {status.line}
+              </p>
+              <div className="job-card-customer-profile__coverage">
+                {coverage.map((row) => (
+                  <div key={row.label} className="job-card-customer-profile__coverage-row">
+                    <span className="job-card-customer-profile__coverage-label">{row.label}</span>
+                    <span className={cn('job-card-customer-profile__flag', coverageFlagClass[row.state.tone])}>
+                      {row.state.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {vehicle.isCurrentVisit && (
+                <div className="job-card-customer-profile__vehicle-specs">
+                  <div className="transaction-preview__field-grid">
+                    <div className="transaction-preview__field">
+                      <span className="transaction-preview__label">Model</span>
+                      <span className="transaction-preview__value">
+                        {requisition.vehicleModel || vehicle.model || '—'}
+                      </span>
+                    </div>
+                    <div className="transaction-preview__field">
+                      <span className="transaction-preview__label">Variant</span>
+                      <span className="transaction-preview__value">
+                        {requisition.vehicleVariant || vehicle.variant || '—'}
+                      </span>
+                    </div>
+                    <div className="transaction-preview__field">
+                      <span className="transaction-preview__label">Color</span>
+                      <span className="transaction-preview__value">
+                        {requisition.vehicleColor || vehicle.color || '—'}
+                      </span>
+                    </div>
+                    <div className="transaction-preview__field">
+                      <span className="transaction-preview__label">VIN</span>
+                      <span className="transaction-preview__value">{requisition.vehicleVin || vehicle.vin || '—'}</span>
+                    </div>
+                    <div className="transaction-preview__field">
+                      <span className="transaction-preview__label">Engine number</span>
+                      <span className="transaction-preview__value">
+                        {requisition.vehicleEngineNumber || vehicle.engineNumber || '—'}
+                      </span>
+                    </div>
+                    <div className="transaction-preview__field">
+                      <span className="transaction-preview__label">Odometer</span>
+                      <span className="transaction-preview__value">
+                        {`${formatCount(requisition.odometerReading ?? vehicle.odometer)} km`}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const toggleCustomerProfileVisit = (jobCardNumber: string) => {
+    setExpandedVisitIds((current) => {
+      const next = new Set(current);
+      if (next.has(jobCardNumber)) {
+        next.delete(jobCardNumber);
+      } else {
+        next.add(jobCardNumber);
+      }
+      return next;
+    });
+  };
+
+  const renderCustomerProfileHistory = () => {
+    const visits = customerProfile.visits;
+
+    if (visits.length === 0) {
+      return <p className="job-card-customer-profile__empty">No service history on file for this customer.</p>;
+    }
+
+    const allExpanded = expandedVisitIds.size === visits.length;
+
+    return (
+      <div className="job-card-customer-profile__section">
+        <div className="job-card-customer-profile__history-toolbar">
+          <span className="job-card-customer-profile__section-title">
+            Last {visits.length} visit{visits.length === 1 ? '' : 's'}
+          </span>
+          <button
+            type="button"
+            className="job-card-customer-profile__history-toggle-all"
+            onClick={() =>
+              setExpandedVisitIds(
+                allExpanded ? new Set() : new Set(visits.map((visit) => visit.jobCardNumber))
+              )
+            }
+          >
+            {allExpanded ? 'Collapse all' : 'Expand all'}
+          </button>
+        </div>
+        <div className="job-card-customer-profile__history-list">
+          {visits.map((visit) => {
+            const isExpanded = expandedVisitIds.has(visit.jobCardNumber);
+            const isLinked =
+              Boolean(requisition.repeatVisitJobCardNumber) &&
+              visit.jobCardNumber === requisition.repeatVisitJobCardNumber;
+
+            return (
+              <MasterFormAccordionSection
+                key={visit.jobCardNumber}
+                title={visit.jobCardNumber}
+                description={`${formatDate(visit.date)} · ${visit.serviceType}${visit.location ? ` · ${visit.location}` : ''}`}
+                open={isExpanded}
+                onToggle={() => toggleCustomerProfileVisit(visit.jobCardNumber)}
+                actions={
+                  <>
+                    {isLinked && (
+                      <span className="job-card-customer-profile__history-repeat-tag">Linked</span>
+                    )}
+                    <span className="job-card-customer-profile__history-total">
+                      {visit.totalAmount != null
+                        ? formatCustomerProfileAmount(visit.totalAmount, visit.currency)
+                        : '—'}
+                    </span>
+                  </>
+                }
+              >
+                <div className="job-card-customer-profile__history-detail">
+                  <div className="job-card-customer-profile__history-detail-col">
+                    <span className="job-card-customer-profile__history-detail-label">Complaints</span>
+                    {visit.complaints.length > 0 ? (
+                      <ul className="job-card-customer-profile__history-bullets">
+                        {visit.complaints.map((complaint) => (
+                          <li key={complaint} className="job-card-customer-profile__history-bullet">
+                            {complaint}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="job-card-customer-profile__empty">None recorded.</p>
+                    )}
+                  </div>
+                  <div className="job-card-customer-profile__history-detail-col">
+                    <span className="job-card-customer-profile__history-detail-label">Work done</span>
+                    {visit.workDone.length > 0 ? (
+                      <ul className="job-card-customer-profile__history-bullets">
+                        {visit.workDone.map((item) => (
+                          <li key={item} className="job-card-customer-profile__history-bullet">
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="job-card-customer-profile__empty">None recorded.</p>
+                    )}
+                  </div>
+                  <div className="job-card-customer-profile__history-detail-foot">
+                    <span className="job-card-customer-profile__history-advisor">
+                      Advisor: {visit.advisor ?? '—'}
+                    </span>
+                  </div>
+                </div>
+              </MasterFormAccordionSection>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const renderVehicleRecallAccordion = (recall: VehicleRecall) => {
+    const isOpen = openRecallId === recall.id;
+
+    if (recall.state === 'unknown') {
+      return (
+        <MasterFormAccordionSection
+          key={recall.id}
+          title={recall.code}
+          open={isOpen}
+          onToggle={(open) => setOpenRecallId(open ? recall.id : null)}
+        >
+          <p className="job-card-recall-drawer__unknown-note">Full recall details are not on file yet.</p>
+        </MasterFormAccordionSection>
+      );
+    }
+
+    const hasMandatoryPart = recall.parts.some((part) => part.action === 'mandatory-replacement');
+    const declineReason = requisition.recallDeclineReasons?.[recall.id];
+    const isDeclined = Boolean(declineReason);
+    const isAccepted = !isDeclined && isRecallAccepted(recall);
+    const selectedPartIds = getSelectedRecallPartIds(recall);
+
+    return (
+      <MasterFormAccordionSection
+        key={recall.id}
+        title={recall.name}
+        description={`Recall code ${recall.code} · Issued ${formatDate(recall.issuedOn)}`}
+        open={isOpen}
+        onToggle={(open) => setOpenRecallId(open ? recall.id : null)}
+      >
+        <div className="job-card-recall-drawer__body">
+          <div className="job-card-recall-drawer__section">
+            <span className="job-card-recall-drawer__section-title">Description</span>
+            <p className="job-card-recall-drawer__description">{recall.description}</p>
+            <a
+              className="job-card-recall-drawer__sop-link"
+              aria-disabled="true"
+              title="SOP download coming soon"
+            >
+              <Download size={13} aria-hidden="true" /> Download SOP
+            </a>
+          </div>
+          <div className="job-card-recall-drawer__section">
+            <span className="job-card-recall-drawer__section-title">Parts required · {recall.parts.length}</span>
+            <div className="job-card-recall-drawer__item-list">
+              {recall.parts.map((part) => {
+                const isChecked = part.action === 'mandatory-replacement' || selectedPartIds.has(part.id);
+                return (
+                  <div key={part.id} className="job-card-recall-drawer__item-row">
+                    <div className="job-card-recall-drawer__item-top">
+                      <span className="job-card-recall-drawer__item-top-start">
+                        {recall.parts.length > 1 && (
+                          <input
+                            type="checkbox"
+                            className="job-card-recall-drawer__part-checkbox"
+                            checked={isChecked}
+                            disabled={part.action === 'mandatory-replacement' || isAccepted || isDeclined}
+                            onChange={() => handleToggleRecallPart(recall, part.id, part.action)}
+                            aria-label={`Include ${part.name}`}
+                          />
+                        )}
+                        <span className="job-card-recall-drawer__item-name">{part.name}</span>
+                      </span>
+                      <span className="job-card-recall-drawer__item-value">× {part.qty}</span>
+                    </div>
+                    <span className="job-card-recall-drawer__item-meta">#{part.partNumber}</span>
+                    <span
+                      className={cn(
+                        'job-card-recall-drawer__action-tag',
+                        `job-card-recall-drawer__action-tag--${RECALL_PART_ACTION_TONE[part.action]}`
+                      )}
+                    >
+                      {RECALL_PART_ACTION_LABEL[part.action]}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="job-card-recall-drawer__section">
+            <span className="job-card-recall-drawer__section-title">Labour required · {recall.labour.length}</span>
+            <div className="job-card-recall-drawer__item-list">
+              {recall.labour.map((labour) => (
+                <div key={labour.id} className="job-card-recall-drawer__item-row">
+                  <div className="job-card-recall-drawer__item-top">
+                    <span className="job-card-recall-drawer__item-name">{labour.name}</span>
+                    <span className="job-card-recall-drawer__item-value">{labour.hours} hrs</span>
+                  </div>
+                  <span className="job-card-recall-drawer__item-meta">#{labour.code}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {isAccepted && (
+            <span className="job-card-recall-drawer__resolution job-card-recall-drawer__resolution--accepted">
+              <CheckCircle2 size={14} aria-hidden="true" /> Accepted — parts and labour added to this job card.
+            </span>
+          )}
+
+          {isDeclined && (
+            <span className="job-card-recall-drawer__resolution job-card-recall-drawer__resolution--declined">
+              Declined · {declineReason}
+              <button
+                type="button"
+                className="job-card-recall-drawer__resolution-change"
+                onClick={() => handleClearRecallDecline(recall)}
+              >
+                Change
+              </button>
+            </span>
+          )}
+
+          {!isAccepted && !isDeclined && (
+            <div className="job-card-recall-drawer__actions">
+              {hasMandatoryPart ? (
+                <button
+                  type="button"
+                  className="job-card-recall-drawer__decline-button"
+                  aria-disabled="true"
+                  title="This recall includes a mandatory part replacement and cannot be declined."
+                >
+                  Decline
+                </button>
+              ) : (
+                <RecallDeclineReasonPopover onSelect={(reason) => handleDeclineRecall(recall, reason)}>
+                  <button type="button" className="job-card-recall-drawer__decline-button">
+                    Decline
+                  </button>
+                </RecallDeclineReasonPopover>
+              )}
+              <button
+                type="button"
+                className="job-card-recall-drawer__accept-button"
+                disabled={!canAcceptRecall(recall)}
+                onClick={() => handleAcceptRecall(recall)}
+              >
+                Accept
+              </button>
+            </div>
+          )}
+        </div>
+      </MasterFormAccordionSection>
+    );
+  };
+
+  const renderFutureAdviseAccordion = (item: FutureAdviseItem) => {
+    const isOpen = openFutureAdviseId === item.id;
+
+    return (
+      <MasterFormAccordionSection
+        key={item.id}
+        title={item.title}
+        titlePrefix={
+          <span
+            className={cn(
+              'job-card-future-advise-drawer__status-tag',
+              `job-card-future-advise-drawer__status-tag--${item.status}`
+            )}
+          >
+            {item.status === 'overdue' ? 'Overdue' : 'Upcoming'}
+          </span>
+        }
+        open={isOpen}
+        onToggle={(open) => setOpenFutureAdviseId(open ? item.id : null)}
+      >
+        <div className="job-card-future-advise-drawer__body">
+          <div className="job-card-future-advise-drawer__meta">
+            <p className="job-card-future-advise-drawer__due-criteria">{item.dueCriteria}</p>
+            <p
+              className={cn(
+                'job-card-future-advise-drawer__remaining',
+                `job-card-future-advise-drawer__remaining--${item.status}`
+              )}
+            >
+              {item.remainingLabel}
+            </p>
+          </div>
+          <div className="job-card-recall-drawer__section">
+            <span className="job-card-recall-drawer__section-title">Reason</span>
+            <p className="job-card-recall-drawer__description">{item.reason}</p>
+          </div>
+          <div className="job-card-future-advise-drawer__actions">
+            <button
+              type="button"
+              className="job-card-future-advise-drawer__add-button"
+              aria-disabled="true"
+              title="Adding to this job card is coming soon"
+            >
+              Add to this job card
+            </button>
+            <button
+              type="button"
+              className="job-card-future-advise-drawer__decline-button"
+              aria-disabled="true"
+              title="Declining is coming soon"
+            >
+              Customer declined
+            </button>
+          </div>
+        </div>
+      </MasterFormAccordionSection>
+    );
+  };
+
+  const renderAlertRow = () => {
+    type AlertChip = {
+      id: string;
+      tone: 'warning' | 'danger' | 'success' | 'repeat' | 'future-advise' | 'vas';
+      showIcon: boolean;
+      icon?: LucideIcon;
+      label: string;
+      count?: number;
+      hoverTitle?: string;
+      drawerTitle: string;
+      drawerBody: string;
+    };
+
+    const chips: AlertChip[] = [];
+
+    if (requisition.recallCampaignReference) {
+      chips.push({
+        id: 'recall',
+        tone: 'danger',
+        showIcon: true,
+        label: 'Recall',
+        count: vehicleRecalls.length,
+        drawerTitle: '',
+        drawerBody: '',
+      });
+    }
+
+    if (requisition.repeatVisitJobCardNumber) {
+      chips.push({
+        id: 'repeat',
+        tone: 'repeat',
+        showIcon: true,
+        icon: Repeat,
+        label: 'Repeat',
+        drawerTitle: 'Repeat visit',
+        drawerBody: `This vehicle recently visited on job card ${requisition.repeatVisitJobCardNumber} for a related concern. Full history details are coming soon.`,
+      });
+    }
+
+    if (requisition.hexUpdateInfo) {
+      chips.push({
+        id: 'hexUpdate',
+        tone: 'success',
+        showIcon: true,
+        icon: Settings,
+        label: 'Hex update',
+        drawerTitle: '',
+        drawerBody: '',
+      });
+    }
+
+    if (requisition.futureAdvise && requisition.futureAdvise.length > 0) {
+      chips.push({
+        id: 'futureAdvise',
+        tone: 'future-advise',
+        showIcon: true,
+        icon: CalendarClock,
+        label: 'Future advise',
+        count: requisition.futureAdvise.length,
+        drawerTitle: '',
+        drawerBody: '',
+      });
+    }
+
+    const vasTotalCount =
+      (requisition.vasRenewals?.length ?? 0) +
+      (requisition.vasOffers?.length ?? 0) +
+      (requisition.vasActiveContracts?.length ?? 0);
+    if (vasTotalCount > 0) {
+      chips.push({
+        id: 'vas',
+        tone: 'vas',
+        showIcon: true,
+        icon: ShieldCheck,
+        label: 'VAS',
+        count: vasTotalCount,
+        hoverTitle: 'Value Added Services',
+        drawerTitle: '',
+        drawerBody: '',
+      });
+    }
+
+    const dueStatus = requisition.promisedAt ? getPromiseDueStatus(requisition.promisedAt) : null;
+
+    if (chips.length === 0 && !dueStatus && !prioritySlaStatus) {
+      return null;
+    }
+
+    const activeChip = chips.find((chip) => chip.id === activeAlertChipId) ?? null;
+    const recallDrawerTitle = vehicleRecalls.length > 1 ? `Active recalls · ${vehicleRecalls.length}` : 'Active recall';
+
+    return (
+      <>
+        <div className="job-card-create-alerts">
+          <div className="job-card-create-alerts__chips">
+            {chips.map((chip) => {
+              const ChipIcon = chip.icon ?? AlertTriangle;
+              const isPopoverChip =
+                (chip.id === 'repeat' && repeatVisitInfo) ||
+                (chip.id === 'hexUpdate' && requisition.hexUpdateInfo) ||
+                (chip.id === 'vas' && vasTotalCount > 0);
+              const chipButton = (
+                <button
+                  type="button"
+                  className={cn('job-card-create-alert-chip', `job-card-create-alert-chip--${chip.tone}`)}
+                  onClick={isPopoverChip ? undefined : () => setActiveAlertChipId(chip.id)}
+                  title={chip.hoverTitle}
+                >
+                  {chip.showIcon && <ChipIcon size={13} aria-hidden="true" />}
+                  {chip.label}
+                  {chip.count != null && (
+                    <span className="job-card-create-alert-chip__count">{chip.count}</span>
+                  )}
+                </button>
+              );
+
+              if (chip.id === 'repeat' && repeatVisitInfo) {
+                return <RepeatVisitPopover key={chip.id} info={repeatVisitInfo}>{chipButton}</RepeatVisitPopover>;
+              }
+
+              if (chip.id === 'hexUpdate' && requisition.hexUpdateInfo) {
+                return (
+                  <HexUpdatePopover key={chip.id} info={requisition.hexUpdateInfo}>
+                    {chipButton}
+                  </HexUpdatePopover>
+                );
+              }
+
+              if (chip.id === 'vas' && vasTotalCount > 0) {
+                return (
+                  <ValueAddServicesPopover
+                    key={chip.id}
+                    renewals={visibleVasRenewals}
+                    offers={visibleVasOffers}
+                    activeContracts={requisition.vasActiveContracts ?? []}
+                    jobTotal={totalJobCardAmount}
+                    currency={requisition.currency}
+                    onResolve={handleResolveVasItem}
+                  >
+                    {chipButton}
+                  </ValueAddServicesPopover>
+                );
+              }
+
+              return <React.Fragment key={chip.id}>{chipButton}</React.Fragment>;
+            })}
+          </div>
+
+          {dueStatus && (
+            <div
+              className={cn(
+                'job-card-create-alerts__due',
+                dueStatus.isOverdue
+                  ? 'job-card-create-alerts__due--overdue'
+                  : 'job-card-create-alerts__due--left'
+              )}
+            >
+              <Clock size={14} aria-hidden="true" />
+              <span>{dueStatus.timeLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>{dueStatus.deltaLabel}</span>
+            </div>
+          )}
+
+          {prioritySlaStatus && !prioritySlaStatus.isOverdue && (
+            <div className="job-card-create-alerts__due job-card-create-alerts__due--left">
+              <Clock size={14} aria-hidden="true" />
+              <span>Priority SLA</span>
+              <span aria-hidden="true">·</span>
+              <span>{prioritySlaStatus.deltaLabel}</span>
+            </div>
+          )}
+
+          {prioritySlaStatus && prioritySlaStatus.isOverdue && (
+            <PriorityDelayReasonPopover
+              deltaLabel={prioritySlaStatus.deltaLabel}
+              slaHours={PRIORITY_JOB_CARD_SLA_HOURS}
+              delayReason={requisition.priorityDelayReason}
+              onSelect={handleSelectPriorityDelayReason}
+            >
+              <button
+                type="button"
+                className="job-card-create-alerts__due job-card-create-alerts__due--overdue job-card-create-alerts__due--clickable"
+              >
+                <Clock size={14} aria-hidden="true" />
+                <span>Priority SLA</span>
+                <span aria-hidden="true">·</span>
+                <span>{prioritySlaStatus.deltaLabel}</span>
+              </button>
+            </PriorityDelayReasonPopover>
+          )}
+        </div>
+
+        <SideDrawer
+          isOpen={activeAlertChipId === 'approval'}
+          onClose={() => setActiveAlertChipId(null)}
+          title={activeChip?.drawerTitle ?? ''}
+          panelClassName="side-drawer__panel--narrow"
+        >
+          <p className="job-card-create-alerts__drawer-body">{activeChip?.drawerBody}</p>
+        </SideDrawer>
+
+        <SideDrawer
+          isOpen={activeAlertChipId === 'recall'}
+          onClose={() => setActiveAlertChipId(null)}
+          title={recallDrawerTitle}
+          subtitle={requisition.vehicleRegistration}
+          panelClassName="side-drawer__panel--recall"
+        >
+          {activeAlertChipId === 'recall' && (
+            <div className="job-card-recall-drawer__list">
+              {vehicleRecalls.map((recall) => renderVehicleRecallAccordion(recall))}
+            </div>
+          )}
+        </SideDrawer>
+
+        <SideDrawer
+          isOpen={activeAlertChipId === 'futureAdvise'}
+          onClose={() => setActiveAlertChipId(null)}
+          title="Future advise"
+          subtitle={requisition.vehicleRegistration}
+          panelClassName="side-drawer__panel--future-advise"
+        >
+          {activeAlertChipId === 'futureAdvise' && requisition.futureAdvise && (
+            <div className="job-card-future-advise-drawer__list">
+              <div className="job-card-future-advise-drawer__header">
+                <span className="job-card-future-advise-drawer__header-label">
+                  Future advise · {requisition.futureAdvise.length}
+                </span>
+                <button
+                  type="button"
+                  className="job-card-future-advise-drawer__decline-all"
+                  aria-disabled="true"
+                  title="Declining all is coming soon"
+                >
+                  Decline all
+                </button>
+              </div>
+              {requisition.futureAdvise.map((item) => renderFutureAdviseAccordion(item))}
+            </div>
+          )}
+        </SideDrawer>
+      </>
+    );
+  };
+
+  const renderQuantitySummaryBar = () => {
+    const handleToggleReadyForInvoice = () => {
+      if (isReadyForInvoice) {
+        setRequisition({
+          ...requisition,
+          lifecycleTimeline: (requisition.lifecycleTimeline ?? []).filter(
+            (entry) => entry.stage !== 'Ready for Invoice'
+          ),
+        });
+      } else {
+        setRequisition({
+          ...requisition,
+          lifecycleTimeline: [
+            ...(requisition.lifecycleTimeline ?? []),
+            { stage: 'Ready for Invoice', timestamp: new Date().toISOString() },
+          ],
+        });
+      }
+    };
+
+    return (
+      <div
+        ref={quantitySummaryBarRef}
+        className={cn(
+          'create-pr-summary-bar',
+          isCompactCreateActionsViewport && 'create-pr-summary-bar--with-actions',
+          isBottomFixedTabs && 'create-pr-summary-bar--with-bottom-tabs'
+        )}
+      >
+        <div className="create-pr-summary-shell">
+          <div className="create-pr-summary-intelligence" aria-live="polite">
+            <span
+              className={cn(
+                'create-pr-summary-status-chip',
+                `create-pr-summary-status-chip--${quantityFooterState.tone}`
+              )}
+            >
+              {quantityFooterState.label}
+            </span>
+            <span className="create-pr-summary-context">{quantityFooterState.context}</span>
+          </div>
+
+          <div className="create-pr-summary-metric create-pr-summary-metric--emphasis create-pr-summary-metric--right">
+            <span className="create-pr-summary-label">Total Amount</span>
+            <span className="create-pr-summary-value create-pr-summary-value--accent">
+              {formatCustomerProfileAmount(totalJobCardAmount, requisition.currency)}
+            </span>
+          </div>
+
+          <div className="create-pr-summary-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className={cn(
+              'job-card-summary-invoice-button',
+              isReadyForInvoice && 'job-card-summary-invoice-button--marked'
+            )}
+            onClick={handleToggleReadyForInvoice}
+          >
+            {isReadyForInvoice ? (
+              <>
+                <Undo2 size={14} aria-hidden="true" />
+                Undo Ready for Invoice
+              </>
+            ) : (
+              <>
+                <FileCheck size={14} aria-hidden="true" />
+                Ready for Invoice
+              </>
+            )}
+          </button>
+
+          {isCompactCreateActionsViewport && (
+            <div className="create-pr-summary-actions">
+              {renderDocumentActions()}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const renderMobileSaveBar = () => (
     <div ref={quantitySummaryBarRef} className="create-pr-mobile-save-bar">
@@ -3145,37 +6611,32 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
       onJobCardClick={onNavigateToList}
       onPurchaseOrderClick={onNavigateToPurchaseOrderList}
       contentRef={contentScrollRef}
-      onContentScroll={handleContentScroll}
-      contentClassName="create-pr-shell"
+      contentClassName="create-pr-shell job-card-content-shell"
     >
-      <div
-        className={cn(
-          'overflow-hidden transition-all duration-300 ease-out',
-          shouldCollapseProductHeader ? 'max-h-0 -translate-y-2 opacity-0' : 'max-h-64 translate-y-0 opacity-100'
-        )}
-      >
-        <TransactionCreateHeader
-          title={pageTitle}
-          statusLabel={getHeaderStatusLabel(requisition.status)}
-          meta={[
-            { label: 'Doc No', value: requisition.number },
-            {
-              label: 'Doc Date',
-              value: (
-                <span className="transaction-create-header__meta-inline">
-                  <span>{formatDate(requisition.documentDate)}</span>
-                  <PencilLine size={12} className="transaction-create-header__meta-icon" aria-hidden="true" />
-                </span>
-              ),
-            },
-          ]}
-          onBack={onBack}
-          backLabel="Back to Job Card list"
-          primaryActions={configurationMode ? configuratorHeaderActions : !isCompactCreateActionsViewport ? renderDocumentActions() : undefined}
-          hideMeta={configurationMode}
-          hideStatus={configurationMode}
-        />
-      </div>
+      <TransactionCreateHeader
+        ref={headerRef}
+        title={pageTitle}
+        statusLabel={getHeaderStatusLabel(requisition.status)}
+        meta={[
+          { label: 'Doc No', value: requisition.number },
+          {
+            label: 'Doc Date',
+            value: (
+              <span className="transaction-create-header__meta-inline">
+                <span>{formatDate(requisition.documentDate)}</span>
+                <PencilLine size={12} className="transaction-create-header__meta-icon" aria-hidden="true" />
+              </span>
+            ),
+          },
+        ]}
+        identityContent={configurationMode ? undefined : renderHeaderIdentity()}
+        onBack={handleBackNavigation}
+        backLabel="Back to Job Card list"
+        primaryActions={configurationMode ? configuratorHeaderActions : !isCompactCreateActionsViewport ? renderDocumentActions() : undefined}
+        hideMeta={configurationMode}
+        hideStatus={configurationMode}
+      />
+      {!configurationMode && renderAlertRow()}
 
       <div
         ref={createPageRef}
@@ -3187,17 +6648,12 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
         style={{
           '--create-pr-summary-bar-height': `${quantitySummaryBarHeight}px`,
           '--create-pr-mobile-grid-action-offset': mobileGridActionOffset,
+          '--job-card-header-height': `${headerHeight}px`,
+          '--job-card-sticky-offset': `${headerHeight + (isBottomFixedTabs ? 0 : tabRowHeight)}px`,
         } as React.CSSProperties}
       >
         {!isBottomFixedTabs && (
-          <div
-            className={cn(
-              'create-pr-tab-row transition-all duration-300 ease-out',
-              shouldCollapseProductHeader
-                ? 'max-h-0 -translate-y-2 overflow-hidden opacity-0'
-                : 'max-h-80 translate-y-0 overflow-visible opacity-100'
-            )}
-          >
+          <div ref={tabRowRef} className="create-pr-tab-row job-card-sticky-tab-row">
             {renderTabs()}
           </div>
         )}
@@ -3327,6 +6783,51 @@ const CreateJobCard: React.FC<CreateJobCardProps> = ({
         onClose={handleDiscardClose}
         compactPresentation="bottom-sheet"
       />
+      <SideDrawer
+        isOpen={isVehicleDetailsDrawerOpen}
+        onClose={() => setIsVehicleDetailsDrawerOpen(false)}
+        title="Customer 360"
+        subtitle={customerProfile.customerName}
+        headerMeta={
+          isVehicleDetailsDrawerOpen ? (
+            <>
+              {renderCustomerProfileIdentity()}
+              {customerProfile.escalation && renderCustomerProfileEscalationSummary()}
+            </>
+          ) : undefined
+        }
+        panelClassName="side-drawer__panel--narrow job-card-customer-profile__panel"
+        contentClassName="job-card-customer-profile__content"
+      >
+        {isVehicleDetailsDrawerOpen && (
+          <>
+            {customerProfile.escalation && isEscalationExpanded && renderCustomerProfileEscalationDetail()}
+            {renderCustomerProfileTabs()}
+            <div
+              key={customerProfileTab}
+              role="tabpanel"
+              id={`customer-profile-panel-${customerProfileTab}`}
+              aria-labelledby={`customer-profile-tab-${customerProfileTab}`}
+              tabIndex={0}
+              className={cn('job-card-customer-profile__panel-body', 'job-card-customer-profile__tabpanel')}
+            >
+              {customerProfileTab === 'overview' && renderCustomerProfileOverview()}
+              {customerProfileTab === 'contact' && renderCustomerProfileContact()}
+              {customerProfileTab === 'vehicles' && renderCustomerProfileVehicles()}
+              {customerProfileTab === 'history' && renderCustomerProfileHistory()}
+            </div>
+          </>
+        )}
+      </SideDrawer>
+      <SideDrawer
+        isOpen={isStatusTimelineDrawerOpen}
+        onClose={() => setIsStatusTimelineDrawerOpen(false)}
+        title="Timeline"
+        headerMeta={isStatusTimelineDrawerOpen ? renderStatusTimelineSummary() : undefined}
+        panelClassName="side-drawer__panel--narrow"
+      >
+        {isStatusTimelineDrawerOpen && renderStatusTimeline()}
+      </SideDrawer>
       {layoutDialogCopy && (
         <CompactFormDialog
           isOpen={Boolean(layoutDialog)}

@@ -13,8 +13,9 @@ import {
   Search,
 } from 'lucide-react';
 import AppShell from '../../components/common/AppShell';
-import CancelDocumentDialog from '../../components/common/CancelDocumentDialog';
-import CatalogueFieldDisplaySettings from '../../components/common/CatalogueFieldDisplaySettings';
+import CancelDocumentDialog, { type CancelDocumentPayload } from '../../components/common/CancelDocumentDialog';
+import ConfirmationDialog from '../../components/common/ConfirmationDialog';
+import CatalogueSplitViewShell from '../../components/common/CatalogueSplitViewShell';
 import type { CatalogueDisplayField } from '../../components/common/CatalogueFieldDisplaySettings';
 import CatalogueInsightCards from '../../components/common/CatalogueInsightCards';
 import CatalogueViewConfigurator from '../../components/common/CatalogueViewConfigurator';
@@ -47,7 +48,7 @@ import {
   updateCustomCatalogueView,
 } from '../../utils/catalogueViews';
 import { extendedSaleOrderDocuments, type SaleOrderDocument } from './saleOrderData';
-import { DOCUMENT_STORE_EVENTS, getSaleOrders } from '../../stores/documentStore';
+import { cancelSaleOrder, DOCUMENT_STORE_EVENTS, getSaleOrders } from '../../stores/documentStore';
 import {
   filterSaleOrdersByView,
   getSaleOrderSystemViews,
@@ -582,10 +583,6 @@ const CatalogueSplitView: React.FC<{
     [rows, selectedId]
   );
 
-  const selectedFields = useMemo(
-    () => saleOrderSplitFields.filter((field) => selectedFieldIds.includes(field.id)),
-    [selectedFieldIds]
-  );
 
   const notesSummary = useMemo(() => {
     if (!selectedItem) {
@@ -760,42 +757,17 @@ const CatalogueSplitView: React.FC<{
   );
 
   return (
-    <div className="catalogue-split-view">
-      <div className="catalogue-split-view__list" aria-label="Sale order compact list">
-        <div className="catalogue-split-view__list-header">
-          <span>{selectedFieldIds.length} fields</span>
-          <CatalogueFieldDisplaySettings
-            title="Compact List Fields"
-            fields={saleOrderSplitFields}
-            selectedFieldIds={selectedFieldIds}
-            maxFields={7}
-            onChange={setSelectedFieldIds}
-          />
-        </div>
+    <CatalogueSplitViewShell
+      rows={rows}
+      fields={saleOrderSplitFields}
+      selectedFieldIds={selectedFieldIds}
+      onSelectedFieldIdsChange={setSelectedFieldIds}
+      activeItemId={selectedItem?.id ?? null}
+      onSelectItem={setSelectedId}
+      maxFields={7}
+      listLabel="Sale order compact list"
+    >
 
-        {rows.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setSelectedId(item.id)}
-            className={cn('catalogue-split-view__item', selectedItem?.id === item.id && 'catalogue-split-view__item--active')}
-            aria-pressed={selectedItem?.id === item.id}
-          >
-            <span className="catalogue-split-view__field-grid">
-              {selectedFields.map((field) => (
-                <span key={field.id} className="catalogue-split-view__field-row">
-                  <span className="catalogue-split-view__field-label">{field.label}</span>
-                  <span className={cn('catalogue-split-view__field-value', field.id === 'number' && 'catalogue-split-view__field-value--title')}>
-                    {field.render(item)}
-                  </span>
-                </span>
-              ))}
-            </span>
-          </button>
-        ))}
-      </div>
-
-      <div className="catalogue-split-view__preview" aria-live="polite">
         {selectedItem ? (
           <>
             <div className="catalogue-split-view__preview-header">
@@ -874,8 +846,7 @@ const CatalogueSplitView: React.FC<{
             <span>Select a sale order to preview it here.</span>
           </div>
         )}
-      </div>
-    </div>
+    </CatalogueSplitViewShell>
   );
 };
 
@@ -894,6 +865,11 @@ const SaleOrderList: React.FC<SaleOrderListProps> = ({
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
   const [previewDocumentId, setPreviewDocumentId] = useState<string | null>(null);
   const [cancelDocumentId, setCancelDocumentId] = useState<string | null>(null);
+  const [failedCancellation, setFailedCancellation] = useState<{
+    documentId: string;
+    payload: CancelDocumentPayload;
+    message: string;
+  } | null>(null);
   const [sortState, setSortState] = useState<SortState<SortKey>>(null);
   const [activeAnalyticsFilter, setActiveAnalyticsFilter] = useState<AnalyticsFilterKey | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready'>('loading');
@@ -1497,21 +1473,24 @@ const SaleOrderList: React.FC<SaleOrderListProps> = ({
     setOpenActionMenuId(null);
   }, [registerRecentlyViewedDocument]);
 
-  const handleConfirmCancelDocument = () => {
-    if (!cancelDocumentId) {
+  const handleConfirmCancelDocument = (payload: CancelDocumentPayload, documentId = cancelDocumentId) => {
+    if (!documentId) {
       return;
     }
 
-    setDocuments((currentDocuments) =>
-      currentDocuments.map((item) =>
-        item.id === cancelDocumentId
-          ? {
-              ...item,
-              status: 'Cancelled',
-            }
-          : item
-      )
-    );
+    try {
+      const cancelledDocument = cancelSaleOrder(documentId, payload);
+      setDocuments((currentDocuments) =>
+        currentDocuments.map((item) => item.id === documentId ? cancelledDocument : item)
+      );
+      setFailedCancellation(null);
+    } catch (error) {
+      setFailedCancellation({
+        documentId,
+        payload,
+        message: error instanceof Error ? error.message : 'Your changes were not saved. Please try again.',
+      });
+    }
     setCancelDocumentId(null);
   };
 
@@ -2026,12 +2005,24 @@ const SaleOrderList: React.FC<SaleOrderListProps> = ({
         canCancel={previewDocument?.status !== 'Cancelled'}
       />
 
+      {failedCancellation && (
+        <ConfirmationDialog
+          isOpen
+          title="Changes were not saved"
+          description={failedCancellation.message}
+          confirmLabel="Retry"
+          cancelLabel="Close"
+          tone="warning"
+          onConfirm={() => handleConfirmCancelDocument(failedCancellation.payload, failedCancellation.documentId)}
+          onClose={() => setFailedCancellation(null)}
+        />
+      )}
       <CancelDocumentDialog
         isOpen={Boolean(cancelDocument)}
         documentTypeLabel="sale order"
         documentNumber={cancelDocument?.number ?? ''}
         onClose={() => setCancelDocumentId(null)}
-        onConfirm={() => handleConfirmCancelDocument()}
+        onConfirm={handleConfirmCancelDocument}
       />
     </AppShell>
   );

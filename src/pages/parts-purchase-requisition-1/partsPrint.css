@@ -1,0 +1,9 @@
+.parts-print-sheet { display: none; }
+@media print {
+  body:has(.parts-print-sheet) * { visibility: hidden !important; }
+  body:has(.parts-print-sheet) .parts-print-sheet, body:has(.parts-print-sheet) .parts-print-sheet * { visibility: visible !important; }
+  body:has(.parts-print-sheet) .parts-print-sheet { display: block !important; position: absolute; inset: 0; width: 100%; padding: 20mm; color: #111; background: #fff; font: 11pt Arial, sans-serif; }
+  .parts-print-sheet table { width: 100%; border-collapse: collapse; margin-top: 12mm; }
+  .parts-print-sheet th, .parts-print-sheet td { border: 1px solid #555; padding: 5px; text-align: left; }
+  .parts-print-sheet h1 { font-size: 17pt; }
+}

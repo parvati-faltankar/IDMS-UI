@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, RotateCcw, Save, Settings2, ShieldCheck, Workflow } from 'lucide-react';
 import AppShell from '../../components/common/AppShell';
+import { CheckboxSwitch } from '../../components/common/SwitchControls';
 import ConfirmationDialog from '../../components/common/ConfirmationDialog';
 import { cn } from '../../utils/classNames';
 import {
@@ -52,8 +53,7 @@ function SwitchField({
         <span className="business-settings__setting-helper">{helper}</span>
         {warning && <span className="business-settings__validation">{warning}</span>}
       </span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      <span className="business-settings__switch" aria-hidden="true" />
+      <CheckboxSwitch checked={checked} onChange={onChange} indicatorClassName="business-settings__switch" />
     </label>
   );
 }

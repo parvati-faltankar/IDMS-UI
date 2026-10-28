@@ -1,6 +1,7 @@
 import { Route } from 'react-router-dom';
 import { getPurchaseRequisitionById } from '../pages/purchase-requisition/purchaseRequisitionCatalogueData';
 import { getJobCardById } from '../pages/job-card/jobCardCatalogueData';
+import { getVehicleInspectionById } from '../pages/vehicle-inspection/vehicleInspectionCatalogueData';
 import { getPurchaseOrderById } from '../pages/purchase-order/purchaseOrderData';
 import { getPurchaseOrderById as getPurchaseReceiptById } from '../pages/purchase-receipt/purchaseReceiptData';
 import { getPurchaseOrderById as getPurchaseInvoiceById } from '../pages/purchase-invoice/purchaseInvoiceData';
@@ -16,10 +17,13 @@ import {
   CreateApprovalWorkflow,
   CreateDelivery,
   CreateJobCard,
+  CreateVehicleInspection,
   CreatePurchaseInvoice,
   CreatePurchaseOrder,
   CreatePurchaseReceipt,
   CreatePurchaseRequisition,
+  PartsDocumentPage,
+  PartsPurchaseOrderDocumentPage,
   CreateSaleAllocation,
   CreateSaleAllocationRequisition,
   CreateSaleInvoice,
@@ -36,6 +40,8 @@ export function renderCreateRoutes({
 }: CreateRouteContext) {
   return (
     <>
+      <Route path={paths.partsPurchaseRequisitionCreate} element={<PartsDocumentPage />} />
+      <Route path={paths.partsPurchaseOrderCreate} element={<PartsPurchaseOrderDocumentPage />} />
       <Route
         path={paths.approvalStudioCreate}
         element={
@@ -79,6 +85,22 @@ export function renderCreateRoutes({
               isLayoutConfigurationMode ? navigateTo(paths.formLayoutSettings) : navigateTo(paths.jobCardList)
             }
             onNavigateToList={() => navigateTo(paths.jobCardList)}
+            onNavigateToPurchaseOrderList={() => navigateTo(paths.purchaseOrderList)}
+          />
+        }
+      />
+      <Route
+        path={paths.vehicleInspectionCreate}
+        element={
+          <CreateVehicleInspection
+            key={`${editingDocumentId ?? 'new-vehicle-inspection'}-${isLayoutConfigurationMode ? 'config' : 'live'}`}
+            editingDocument={getVehicleInspectionById(editingDocumentId)}
+            tourMode={routeQuery.get('tour') === 'vehicle-inspection-create' ? 'vehicle-inspection-create' : undefined}
+            configurationMode={isLayoutConfigurationMode}
+            onBack={() =>
+              isLayoutConfigurationMode ? navigateTo(paths.formLayoutSettings) : navigateTo(paths.vehicleInspectionList)
+            }
+            onNavigateToList={() => navigateTo(paths.vehicleInspectionList)}
             onNavigateToPurchaseOrderList={() => navigateTo(paths.purchaseOrderList)}
           />
         }

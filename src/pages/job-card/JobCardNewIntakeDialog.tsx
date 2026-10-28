@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Search, Truck, X } from 'lucide-react';
 import { Input, Textarea } from '../../components/common/FormControls';
+import VehicleAlertChip from '../../components/common/VehicleAlertChip';
 import { useDialogFocusTrap } from '../../hooks/useDialogFocusTrap';
 import { cn } from '../../utils/classNames';
 import { formatDate } from '../../utils/dateFormat';
@@ -172,20 +173,6 @@ function getVehicleSummary(vehicle: JobCardIntakeVehicle): string {
   ].join(' - ');
 }
 
-function getShortWarrantyLabel(warrantyStatus: string): string {
-  const normalizedStatus = warrantyStatus.toLowerCase();
-
-  if (normalizedStatus.includes('out of warranty')) {
-    return 'No warranty';
-  }
-
-  if (normalizedStatus.includes('warranty active') || normalizedStatus.includes('in warranty')) {
-    return 'In warranty';
-  }
-
-  return '';
-}
-
 function getGroupedVehicles(vehicles: JobCardIntakeVehicle[]) {
   return vehicles.reduce<Array<{ customerName: string; vehicles: JobCardIntakeVehicle[] }>>((groups, vehicle) => {
     const group = groups.find((item) => item.customerName === vehicle.customerName);
@@ -222,6 +209,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
   const [odometer, setOdometer] = useState('');
   const [serviceType, setServiceType] = useState('');
   const [clusterUnreadable, setClusterUnreadable] = useState(false);
+  const [odometerAnomalyResolution, setOdometerAnomalyResolution] = useState<'replaced' | 'flagged' | null>(null);
   const [complaintSearchTerm, setComplaintSearchTerm] = useState('');
   const [activeComplaintGroupId, setActiveComplaintGroupId] = useState<JobCardComplaintGroupId>('suggested');
   const [selectedComplaintIds, setSelectedComplaintIds] = useState<string[]>([]);
@@ -230,6 +218,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
   const [customerVoiceText, setCustomerVoiceText] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const odometerInputRef = useRef<HTMLInputElement | null>(null);
   const titleId = 'job-card-intake-title';
 
   const selectedAppointment = useMemo(
@@ -316,11 +305,11 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
   const selectedServiceTypeDisabled = Boolean(
     selectedVehicle && selectedServiceType?.isDisabled?.(selectedVehicle)
   );
+  const isOdometerBelowRecordedReading = Boolean(
+    parsedOdometer !== null && lastRecordedReading && parsedOdometer < lastRecordedReading.odometer
+  );
   const hasSuspectOdometer = Boolean(
-    !clusterUnreadable &&
-      parsedOdometer !== null &&
-      lastRecordedReading &&
-      parsedOdometer < lastRecordedReading.odometer
+    !clusterUnreadable && odometerAnomalyResolution === null && isOdometerBelowRecordedReading
   );
   const selectedServiceNeedsReading = selectedServiceType?.readingPolicy === 'required';
   const hasReadingForService = !selectedServiceNeedsReading || clusterUnreadable || parsedOdometer !== null;
@@ -345,13 +334,15 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
       }, {} as Record<JobCardComplaintGroupId, string>),
     []
   );
-  const complaintGroupCounts = useMemo(
+  const selectedComplaintGroupCounts = useMemo(
     () =>
       jobCardComplaintGroups.reduce((counts, group) => {
-        counts[group.id] = jobCardComplaintItems.filter((complaint) => complaint.groupId === group.id).length;
+        counts[group.id] = jobCardComplaintItems.filter(
+          (complaint) => complaint.groupId === group.id && selectedComplaintIds.includes(complaint.id)
+        ).length;
         return counts;
       }, {} as Record<JobCardComplaintGroupId, number>),
-    []
+    [selectedComplaintIds]
   );
   const activeComplaintGroup = useMemo(
     () => jobCardComplaintGroups.find((group) => group.id === activeComplaintGroupId) ?? jobCardComplaintGroups[0],
@@ -404,16 +395,16 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
     return complaintLines.join('\n');
   }, [customerVoiceItems, customerVoiceText]);
 
-  const resetCustomerVoiceCapture = () => {
+  const resetCustomerVoiceCapture = useCallback(() => {
     setComplaintSearchTerm('');
     setActiveComplaintGroupId('suggested');
     setSelectedComplaintIds([]);
     setComplaintRemarks({});
     setEditingComplaintId(null);
     setCustomerVoiceText('');
-  };
+  }, []);
 
-  const resetDialog = () => {
+  const resetDialog = useCallback(() => {
     setActiveStep(1);
     setActiveTab('search');
     setSearchTerm('');
@@ -426,13 +417,14 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
     setOdometer('');
     setServiceType('');
     setClusterUnreadable(false);
+    setOdometerAnomalyResolution(null);
     resetCustomerVoiceCapture();
-  };
+  }, [resetCustomerVoiceCapture]);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     resetDialog();
     onClose();
-  };
+  }, [resetDialog, onClose]);
 
   const { containerRef, handleKeyDown } = useDialogFocusTrap<HTMLDivElement>({
     isOpen,
@@ -457,6 +449,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
     const latestReading = getLatestRecordedReading(selectedVehicle);
     setOdometer(formatOdometerInput(String(latestReading.odometer)));
     setClusterUnreadable(false);
+    setOdometerAnomalyResolution(null);
     setServiceType(selectedVehicle.openJobCardId ? '' : selectedAppointment?.serviceType ?? (selectedVehicle.appointmentTime ? 'Free service' : ''));
   }, [selectedAppointment, selectedVehicle]);
 
@@ -475,6 +468,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
 
   const handleOdometerChange = (value: string) => {
     setOdometer(formatOdometerInput(value));
+    setOdometerAnomalyResolution(null);
   };
 
   const handleClusterUnreadableChange = (checked: boolean) => {
@@ -488,6 +482,24 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
     if (lastRecordedReading) {
       setOdometer(formatOdometerInput(String(lastRecordedReading.odometer)));
     }
+  };
+
+  const handleOdometerMisread = () => {
+    setOdometerAnomalyResolution(null);
+    setOdometer('');
+    window.setTimeout(() => odometerInputRef.current?.focus(), 0);
+  };
+
+  const handleClusterReplaced = () => {
+    setOdometerAnomalyResolution('replaced');
+  };
+
+  const handleFlagForInspection = () => {
+    setOdometerAnomalyResolution('flagged');
+  };
+
+  const handleUndoOdometerResolution = () => {
+    setOdometerAnomalyResolution(null);
   };
 
   const handleSelectVehicle = (vehicle: JobCardIntakeVehicle) => {
@@ -573,6 +585,8 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
       customerName: selectedVehicle.customerName,
       customerCode: selectedVehicle.customerCode,
       model: selectedVehicle.model,
+      variant: selectedVehicle.variant,
+      color: selectedVehicle.color,
       odometer: draftOdometer,
       serviceType,
       concern: customerVoiceConcern,
@@ -581,9 +595,28 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
       clusterUnreadable: clusterUnreadable || undefined,
       lastRecordedOdometer: lastRecordedReading?.odometer,
       lastRecordedDate: lastRecordedReading?.date,
+      odometerAnomalyResolution: odometerAnomalyResolution ?? undefined,
+      odometerReadingBeforeChange:
+        odometerAnomalyResolution === 'replaced' ? lastRecordedReading?.odometer : undefined,
+      odometerLifetimeDistance:
+        odometerAnomalyResolution === 'replaced' && lastRecordedReading
+          ? lastRecordedReading.odometer + draftOdometer
+          : undefined,
       appointmentTime: selectedAppointment?.time ?? selectedVehicle.appointmentTime,
       serviceBay: selectedVehicle.serviceBay,
       serviceAdvisor: selectedVehicle.serviceAdvisor,
+      recallCampaignReference: selectedVehicle.recallCampaignReference,
+      repeatVisitJobCardNumber: selectedVehicle.repeatVisitJobCardNumber,
+      hexUpdateInfo: selectedVehicle.hexUpdateInfo,
+      futureAdvise: selectedVehicle.futureAdvise,
+      approvalRequestedAt: selectedVehicle.approvalRequestedAt,
+      promisedAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+      priorityFlaggedAt: selectedVehicle.priorityFlaggedAt,
+      priorityReason: selectedVehicle.priorityReason,
+      priorityDelayReason: selectedVehicle.priorityDelayReason,
+      vasRenewals: selectedVehicle.vasRenewals,
+      vasOffers: selectedVehicle.vasOffers,
+      vasActiveContracts: selectedVehicle.vasActiveContracts,
     };
 
     handleClose();
@@ -617,7 +650,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
   );
 
   const renderVehicleBadges = (vehicle: JobCardIntakeVehicle) => {
-    const shortWarrantyLabel = getShortWarrantyLabel(vehicle.warrantyStatus);
+    const adviseCount = vehicle.futureAdvise?.length ?? 0;
 
     return (
       <div className="job-card-intake-result__badges">
@@ -629,9 +662,19 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
             Job card open - {vehicle.openJobCardNumber}
           </span>
         )}
-        {vehicle.creditStatus && <span className="job-card-intake-badge job-card-intake-badge--danger">{vehicle.creditStatus}</span>}
-        {vehicle.amcStatus && <span className="job-card-intake-badge job-card-intake-badge--info">{vehicle.amcStatus}</span>}
-        {!vehicle.openJobCardNumber && shortWarrantyLabel && <span className="job-card-intake-badge">{shortWarrantyLabel}</span>}
+        {vehicle.recallCampaignReference && (
+          <VehicleAlertChip kind="recall" count={1} title={`Recall campaign ${vehicle.recallCampaignReference}`} />
+        )}
+        {vehicle.repeatVisitJobCardNumber && (
+          <VehicleAlertChip kind="repeat" title={`Repeat visit ${vehicle.repeatVisitJobCardNumber}`} />
+        )}
+        {vehicle.hexUpdateInfo && (
+          <VehicleAlertChip
+            kind="hex-update"
+            title={`ECU update ${vehicle.hexUpdateInfo.currentVersion} to ${vehicle.hexUpdateInfo.nextVersion}`}
+          />
+        )}
+        {adviseCount > 0 && <VehicleAlertChip kind="future-advise" count={adviseCount} />}
       </div>
     );
   };
@@ -755,26 +798,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
     return null;
   };
 
-  const getAppointmentServiceCue = (serviceLabel: string) => {
-    switch (serviceLabel) {
-      case 'General service':
-        return { label: 'General', tone: 'muted' };
-      case 'Free service':
-        return { label: 'Free service', tone: 'success' };
-      case 'Running repair':
-        return { label: 'Running repair', tone: 'warning' };
-      case 'Accident / insurance':
-        return { label: 'Insurance', tone: 'info' };
-      case 'Recall campaign':
-        return { label: 'Recall', tone: 'danger' };
-      case 'Pre-delivery inspection':
-        return { label: 'PDI', tone: 'info' };
-      default:
-        return { label: serviceLabel, tone: 'muted' };
-    }
-  };
-
-  const getAppointmentCue = (appointment: JobCardTodayAppointment) => {
+  const getAppointmentUrgencyBadge = (appointment: JobCardTodayAppointment) => {
     if (appointment.vehicle.openJobCardNumber) {
       return { label: `Open ${appointment.vehicle.openJobCardNumber}`, tone: 'warning' };
     }
@@ -787,14 +811,27 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
       return { label: appointment.cueLabel.replace(/^waiting/i, 'Waiting'), tone: 'warning' };
     }
 
-    return getAppointmentServiceCue(appointment.serviceType);
+    return null;
+  };
+
+  const getAppointmentAttentionBadge = (vehicle: JobCardIntakeVehicle) => {
+    if (vehicle.repeatVisitJobCardNumber) {
+      return { kind: 'cue' as const, label: `Repeat · ${vehicle.repeatVisitJobCardNumber}`, tone: 'danger' };
+    }
+
+    if (vehicle.pickupStatus) {
+      return { kind: 'pickup' as const, status: vehicle.pickupStatus, time: vehicle.pickupTime };
+    }
+
+    return null;
   };
 
   const renderAppointmentRow = (appointment: JobCardTodayAppointment) => {
     const vehicle = appointment.vehicle;
     const isSelected = selectedAppointmentId === appointment.id;
     const isBlocked = Boolean(vehicle.openJobCardId);
-    const appointmentCue = getAppointmentCue(appointment);
+    const urgencyBadge = getAppointmentUrgencyBadge(appointment);
+    const attentionBadge = getAppointmentAttentionBadge(vehicle);
 
     return (
       <button
@@ -819,17 +856,35 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
             <span className="job-card-intake-plate__number">{vehicle.registrationNumber}</span>
           </span>
           <span className="job-card-intake-appointment-row__summary">
-            {vehicle.model} - {vehicle.color}
+            {vehicle.model} - {vehicle.color} - {vehicle.customerName} - {appointment.serviceType} - {vehicle.mobileNumber}
           </span>
         </span>
-        <span
-          className={cn(
-            'job-card-intake-appointment-row__cue',
-            `job-card-intake-appointment-row__cue--${appointmentCue.tone}`
+        <div className="job-card-intake-appointment-row__badges">
+          {urgencyBadge && (
+            <span
+              className={cn(
+                'job-card-intake-appointment-row__cue',
+                `job-card-intake-appointment-row__cue--${urgencyBadge.tone}`
+              )}
+            >
+              {urgencyBadge.label}
+            </span>
           )}
-        >
-          {appointmentCue.label}
-        </span>
+          {attentionBadge?.kind === 'cue' && (
+            <VehicleAlertChip kind="repeat" title={attentionBadge.label} />
+          )}
+          {attentionBadge?.kind === 'pickup' && (
+            <span
+              className={cn(
+                'job-card-intake-appointment-row__pickup',
+                `job-card-intake-appointment-row__pickup--${attentionBadge.status}`
+              )}
+            >
+              <Truck size={13} aria-hidden="true" />
+              {attentionBadge.status === 'completed' ? `Picked up ${attentionBadge.time}` : `Pickup due ${attentionBadge.time}`}
+            </span>
+          )}
+        </div>
         <ChevronRight size={14} className="job-card-intake-appointment-row__action" aria-hidden="true" />
       </button>
     );
@@ -1045,12 +1100,14 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
           <label className="job-card-intake-field job-card-intake-reading__odometer-field">
             <span>Odometer (km)</span>
             <Input
+              ref={odometerInputRef}
               type="text"
               inputMode="numeric"
               value={odometer}
               disabled={clusterUnreadable}
               onChange={(event) => handleOdometerChange(event.target.value)}
               placeholder="Enter reading"
+              error={hasSuspectOdometer ? 'Lower than last recorded reading' : undefined}
             />
           </label>
           <label className="job-card-intake-reading__cluster">
@@ -1063,19 +1120,73 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
           </label>
         </div>
 
-        <div
-          className={cn(
-            'job-card-intake-reading__record',
-            hasSuspectOdometer && 'job-card-intake-reading__record--error',
-            clusterUnreadable && 'job-card-intake-reading__record--muted'
-          )}
-        >
-          {hasSuspectOdometer
-            ? `Reading is lower than the last recorded ${odometerFormatter.format(lastRecordedReading.odometer)} km on ${formatDate(lastRecordedReading.date)}.`
-            : clusterUnreadable
-              ? `Cluster unreadable. The job card will use the last recorded ${odometerFormatter.format(lastRecordedReading.odometer)} km from ${formatDate(lastRecordedReading.date)}.`
-              : `Last recorded ${odometerFormatter.format(lastRecordedReading.odometer)} km on ${formatDate(lastRecordedReading.date)}. Checked against history as you type, so you can re-read the cluster before you walk away.`}
-        </div>
+        {clusterUnreadable ? (
+          <div className="job-card-intake-reading__record job-card-intake-reading__record--muted">
+            {`Cluster unreadable. The job card will use the last recorded ${odometerFormatter.format(lastRecordedReading.odometer)} km from ${formatDate(lastRecordedReading.date)}.`}
+          </div>
+        ) : isOdometerBelowRecordedReading && odometerAnomalyResolution === null ? (
+          <div className="job-card-intake-reading__alert" role="alert">
+            <div className="job-card-intake-reading__alert-head">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <strong>Lower than the last recorded reading</strong>
+            </div>
+            <p className="job-card-intake-reading__alert-message">
+              {`${odometerFormatter.format(lastRecordedReading.odometer)} km on ${formatDate(lastRecordedReading.date)}. Which is it?`}
+            </p>
+            <div className="job-card-intake-reading__alert-actions">
+              <button type="button" className="btn btn--outline btn--sm" onClick={handleOdometerMisread}>
+                I mis-read it
+              </button>
+              <button type="button" className="btn btn--outline btn--sm" onClick={handleClusterReplaced}>
+                Cluster was replaced
+              </button>
+              <button type="button" className="btn btn--outline btn--sm" onClick={handleFlagForInspection}>
+                Flag for inspection
+              </button>
+            </div>
+          </div>
+        ) : isOdometerBelowRecordedReading && odometerAnomalyResolution === 'replaced' ? (
+          <div className="job-card-intake-reading__capture">
+            <p className="job-card-intake-reading__capture-summary">
+              Cluster replacement recorded. Lifetime distance is now tracked separately from the display, and future
+              readings are checked against it.
+            </p>
+            <div className="transaction-preview__field-grid">
+              <div className="transaction-preview__field">
+                <span className="transaction-preview__label">Reading before change</span>
+                <span className="transaction-preview__value">{`${odometerFormatter.format(lastRecordedReading.odometer)} km`}</span>
+              </div>
+              <div className="transaction-preview__field">
+                <span className="transaction-preview__label">Reading after change</span>
+                <span className="transaction-preview__value">{`${odometerFormatter.format(parsedOdometer ?? 0)} km`}</span>
+              </div>
+              <div className="transaction-preview__field">
+                <span className="transaction-preview__label">Lifetime distance</span>
+                <span className="transaction-preview__value">
+                  {`${odometerFormatter.format(lastRecordedReading.odometer + (parsedOdometer ?? 0))} km`}
+                </span>
+              </div>
+            </div>
+            <p className="job-card-intake-reading__capture-note">
+              Warranty and service intervals run on lifetime distance, not the displayed reading. Flagged for
+              supervisor sign-off.
+            </p>
+            <button type="button" className="job-card-intake-reading__undo" onClick={handleUndoOdometerResolution}>
+              Not correct? Change
+            </button>
+          </div>
+        ) : isOdometerBelowRecordedReading && odometerAnomalyResolution === 'flagged' ? (
+          <div className="job-card-intake-reading__flagged">
+            <span>Flagged for inspection. A technician will re-verify this reading during service.</span>
+            <button type="button" className="job-card-intake-reading__undo" onClick={handleUndoOdometerResolution}>
+              Not correct? Change
+            </button>
+          </div>
+        ) : (
+          <div className="job-card-intake-reading__record">
+            {`Last recorded ${odometerFormatter.format(lastRecordedReading.odometer)} km on ${formatDate(lastRecordedReading.date)}. Checked against history as you type, so you can re-read the cluster before you walk away.`}
+          </div>
+        )}
 
         <section className="job-card-intake-service-picker">
           <div className="job-card-intake-service-picker__grid" role="radiogroup" aria-label="Job card type">
@@ -1177,6 +1288,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
             <nav className="job-card-intake-customer-voice__groups" aria-label="Complaint groups">
               {jobCardComplaintGroups.map((group) => {
                 const isActive = !complaintSearchTerm && activeComplaintGroupId === group.id;
+                const selectedCount = selectedComplaintGroupCounts[group.id];
 
                 return (
                   <button
@@ -1190,7 +1302,7 @@ const JobCardNewIntakeDialog: React.FC<JobCardNewIntakeDialogProps> = ({
                     aria-pressed={isActive}
                   >
                     <span>{group.label}</span>
-                    <strong>{complaintGroupCounts[group.id]}</strong>
+                    {selectedCount > 0 && <strong>{selectedCount}</strong>}
                   </button>
                 );
               })}

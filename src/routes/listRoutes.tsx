@@ -2,11 +2,15 @@ import { Route } from 'react-router-dom';
 import { paths } from './routeConfig';
 import {
   ApprovalStudioList,
+  AppointmentCatalogueView,
   DeliveryList,
   JobCardCatalogueView,
+  VehicleInspectionCatalogueView,
   PurchaseInvoiceList,
   PurchaseReceiptList,
   PurchaseRequisitionCatalogueView,
+  PartsCataloguePage,
+  PartsPurchaseOrderCataloguePage,
   PurchaseOrderList,
   SaleAllocationList,
   SaleAllocationRequisitionList,
@@ -18,12 +22,16 @@ import type { ListRouteContext } from './routeTypes';
 
 export function renderListRoutes({
   navigateTo,
+  appointmentCatalogueFilters,
   jobCardCatalogueFilters,
+  vehicleInspectionCatalogueFilters,
   purchaseInvoiceCatalogueFilters,
   purchaseOrderCatalogueFilters,
   purchaseReceiptCatalogueFilters,
   requisitionCatalogueFilters,
+  setAppointmentCatalogueFilters,
   setJobCardCatalogueFilters,
+  setVehicleInspectionCatalogueFilters,
   setPurchaseInvoiceCatalogueFilters,
   setPurchaseOrderCatalogueFilters,
   setPurchaseReceiptCatalogueFilters,
@@ -31,6 +39,8 @@ export function renderListRoutes({
 }: ListRouteContext) {
   return (
     <>
+      <Route path={paths.partsPurchaseRequisitionList} element={<PartsCataloguePage />} />
+      <Route path={paths.partsPurchaseOrderList} element={<PartsPurchaseOrderCataloguePage />} />
       <Route
         path={paths.approvalStudioList}
         element={
@@ -165,6 +175,30 @@ export function renderListRoutes({
             onEdit={(documentId) => navigateTo(paths.jobCardCreate, { id: documentId, mode: 'edit' })}
             onNavigateToList={() => navigateTo(paths.jobCardList)}
             onNavigateToPurchaseOrderList={() => navigateTo(paths.purchaseOrderList)}
+          />
+        }
+      />
+      <Route
+        path={paths.vehicleInspectionList}
+        element={
+          <VehicleInspectionCatalogueView
+            filters={vehicleInspectionCatalogueFilters}
+            onFiltersChange={setVehicleInspectionCatalogueFilters}
+            onNew={() => navigateTo(paths.vehicleInspectionCreate)}
+            onStartCreateTour={() => navigateTo(paths.vehicleInspectionCreate, { tour: 'vehicle-inspection-create' })}
+            onEdit={(documentId) => navigateTo(paths.vehicleInspectionCreate, { id: documentId, mode: 'edit' })}
+            onNavigateToList={() => navigateTo(paths.vehicleInspectionList)}
+            onNavigateToPurchaseOrderList={() => navigateTo(paths.purchaseOrderList)}
+          />
+        }
+      />
+      <Route
+        path={paths.appointmentList}
+        element={
+          <AppointmentCatalogueView
+            filters={appointmentCatalogueFilters}
+            onFiltersChange={setAppointmentCatalogueFilters}
+            onNavigateToList={() => navigateTo(paths.appointmentList)}
           />
         }
       />

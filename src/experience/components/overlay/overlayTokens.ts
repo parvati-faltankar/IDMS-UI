@@ -4,12 +4,12 @@ import type { SxProps, Theme } from '@mui/material/styles';
 const MASTER_OVERLAY_MASK = 'rgba(15, 23, 42, 0.24)';
 const MASTER_OVERLAY_SHADOW = '0 20px 50px rgba(15, 23, 42, 0.22)';
 
-export function getMasterOverlayBackdropSx(): SxProps<Theme> {
+export function getMasterOverlayBackdropSx() {
   return {
     backgroundColor: MASTER_OVERLAY_MASK,
     backdropFilter: 'blur(14px)',
     WebkitBackdropFilter: 'blur(14px)',
-  };
+  } satisfies SxProps<Theme>;
 }
 
 export function getMasterDrawerPaperSx(width: number): SxProps<Theme> {

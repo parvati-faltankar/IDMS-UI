@@ -22,6 +22,8 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
   onPurchaseReceiptClick,
   onPurchaseInvoiceClick,
   onJobCardClick,
+  onAppointmentClick,
+  onVehicleInspectionClick,
   onSaleOrderClick,
   onSaleOrderV2Click,
   onSaleAllocationRequisitionClick,
@@ -46,7 +48,7 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
     activeLeaf === 'sale-allocation' ||
     activeLeaf === 'sale-invoice' ||
     activeLeaf === 'delivery';
-  const isServicesLeaf = activeLeaf === 'job-card';
+  const isServicesLeaf = activeLeaf === 'job-card' || activeLeaf === 'appointment' || activeLeaf === 'vehicle-inspection';
   const [expandedLevel1, setExpandedLevel1] = useState<Record<string, boolean>>({
     'UI Studio': activeLeaf === 'ui-studio',
     'Approval Studio': activeLeaf === 'approval-studio',
@@ -93,6 +95,8 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
 
     if (item.key === 'purchase-requisition') return '/purchase-requisition';
     if (item.key === 'job-card') return '/job-card';
+    if (item.key === 'appointment') return '/appointment';
+    if (item.key === 'vehicle-inspection') return '/vehicle-inspection';
     if (item.key === 'purchase-order') return '/purchase-order';
     if (item.key === 'purchase-receipt') return '/purchasereceiptlist';
     if (item.key === 'purchase-invoice') return '/purchaseinvoicelist';
@@ -270,6 +274,8 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
     else if (item.route) navigateToHash(`#${item.route}`);
     else if (item.key === 'purchase-requisition') onPurchaseRequisitionClick ? onPurchaseRequisitionClick() : navigateToHash('#/purchase-requisition');
     else if (item.key === 'job-card') onJobCardClick ? onJobCardClick() : navigateToHash('#/job-card');
+    else if (item.key === 'appointment') onAppointmentClick ? onAppointmentClick() : navigateToHash('#/appointment');
+    else if (item.key === 'vehicle-inspection') onVehicleInspectionClick ? onVehicleInspectionClick() : navigateToHash('#/vehicle-inspection');
     else if (item.key === 'purchase-order') onPurchaseOrderClick ? onPurchaseOrderClick() : navigateToHash('#/purchase-order');
     else if (item.key === 'purchase-receipt') onPurchaseReceiptClick ? onPurchaseReceiptClick() : navigateToHash('#/purchasereceiptlist');
     else if (item.key === 'purchase-invoice') onPurchaseInvoiceClick ? onPurchaseInvoiceClick() : navigateToHash('#/purchaseinvoicelist');

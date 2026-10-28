@@ -1,6 +1,7 @@
 export type PrintEntityType =
   | 'purchase-requisition'
   | 'job-card'
+  | 'vehicle-inspection'
   | 'purchase-order'
   | 'purchase-receipt'
   | 'purchase-invoice'

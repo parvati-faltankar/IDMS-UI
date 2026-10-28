@@ -748,6 +748,7 @@ const CreateSaleOrderV2: React.FC<CreateSaleOrderProps> = ({
   const quickLinkMenuRef = useRef<HTMLDivElement | null>(null);
   const voicePrefillAppliedRef = useRef<string | null>(null);
   const pendingCustomerChangeRef = useRef<string>('');
+  const savedDocumentRef = useRef<Pick<SaleOrderDocument, 'id' | 'number'> | null>(editingDocument ?? null);
   const [formData, setFormData] = useState<SaleOrderFormData>(() => mapDocumentToForm(editingDocument));
   const [lines, setLines] = useState<SaleOrderLineForm[]>(() => mapDocumentLines(editingDocument));
   const [activeTab, setActiveTab] = useState<SaleOrderTabKey>('customer-order');
@@ -757,6 +758,7 @@ const CreateSaleOrderV2: React.FC<CreateSaleOrderProps> = ({
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
   const [isCustomerChangeDialogOpen, setIsCustomerChangeDialogOpen] = useState(false);
   const [isSaveSuccessDialogOpen, setIsSaveSuccessDialogOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [isAmountDrawerOpen, setIsAmountDrawerOpen] = useState(false);
   const [isHoldDialogOpen, setIsHoldDialogOpen] = useState(false);
   const [isReleaseDialogOpen, setIsReleaseDialogOpen] = useState(false);
@@ -1278,8 +1280,8 @@ const CreateSaleOrderV2: React.FC<CreateSaleOrderProps> = ({
     }
 
     const persistedDocument: SaleOrderDocument = {
-      id: editingDocument?.id ?? createSaleOrderId(),
-      number: formData.number || createSaleOrderNumber(),
+      id: savedDocumentRef.current?.id ?? createSaleOrderId(),
+      number: formData.number || savedDocumentRef.current?.number || createSaleOrderNumber(),
       orderDateTime: `${formData.documentDate || new Date().toISOString().slice(0, 10)}T00:00:00`,
       customerName: formData.customer,
       orderSource: formData.orderSource,
@@ -1366,7 +1368,14 @@ const CreateSaleOrderV2: React.FC<CreateSaleOrderProps> = ({
         };
       }),
     };
-    upsertSaleOrder(persistedDocument);
+    try {
+      upsertSaleOrder(persistedDocument);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Your changes were not saved. Please try again.');
+      return;
+    }
+    setSaveError(null);
+    savedDocumentRef.current = { id: persistedDocument.id, number: persistedDocument.number };
     setSavedDocumentId(persistedDocument.id);
     void workflow.actions.executeDraftSave({ entityId: persistedDocument.id, tenantId: '', viewCode: 'SO_DETAIL', header: {}, lines: [] });
     setIsSaveSuccessDialogOpen(true);
@@ -2303,6 +2312,18 @@ const CreateSaleOrderV2: React.FC<CreateSaleOrderProps> = ({
         }}
       />
 
+      {saveError && (
+        <ConfirmationDialog
+          isOpen
+          title="Changes were not saved"
+          description={saveError}
+          confirmLabel="Retry"
+          cancelLabel="Close"
+          tone="warning"
+          onConfirm={handleSave}
+          onClose={() => setSaveError(null)}
+        />
+      )}
       <SuccessSummaryDialog
         isOpen={isSaveSuccessDialogOpen}
         title="Saved successfully!"

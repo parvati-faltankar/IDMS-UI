@@ -19,6 +19,8 @@ const AppShell: React.FC<AppShellProps> = ({
   onPurchaseInvoiceClick,
   onPurchaseRequisitionClick,
   onJobCardClick,
+  onAppointmentClick,
+  onVehicleInspectionClick,
   onSaleOrderClick,
   onSaleOrderV2Click,
   onSaleAllocationRequisitionClick,
@@ -83,6 +85,8 @@ const AppShell: React.FC<AppShellProps> = ({
             onPurchaseInvoiceClick={onPurchaseInvoiceClick}
             onPurchaseRequisitionClick={onPurchaseRequisitionClick}
             onJobCardClick={onJobCardClick}
+            onAppointmentClick={onAppointmentClick}
+            onVehicleInspectionClick={onVehicleInspectionClick}
             onSaleOrderClick={onSaleOrderClick}
             onSaleOrderV2Click={onSaleOrderV2Click}
             onSaleAllocationRequisitionClick={onSaleAllocationRequisitionClick}

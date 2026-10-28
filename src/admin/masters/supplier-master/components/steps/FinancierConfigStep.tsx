@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { BPFinancierConfig, BPFinancierBranch } from '../../types/supplierMaster.types';
 import { FINANCIER_PICKLISTS } from '../../constants/supplierMaster.constants';
 import AppDialog from '../../../../../components/app/AppDialog';
+import TagSelect from '../../../../../components/common/TagSelect';
 
 // ─── Style constants ──────────────────────────────────────────────────────────
 
@@ -68,30 +69,6 @@ function CheckRow({ label, hint, checked, onChange, disabled }: {
   );
 }
 
-function TagSelect({ options, selected, onChange, disabled, placeholder }: {
-  options: string[]; selected: string[]; onChange: (v: string[]) => void; disabled: boolean; placeholder?: string;
-}) {
-  return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '8px', border: '1px solid var(--color-border)', borderRadius: '8px', background: 'var(--color-surface)', minHeight: '42px', alignItems: 'flex-start' }}>
-      {selected.map((s) => (
-        <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', background: 'color-mix(in srgb, var(--color-primary) 12%, var(--color-surface))', color: 'var(--color-primary)', fontSize: '11px', fontWeight: 600, borderRadius: '4px' }}>
-          {s}
-          {!disabled && (
-            <button type="button" onClick={() => onChange(selected.filter((x) => x !== s))}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: '0 1px', lineHeight: 1 }}>×</button>
-          )}
-        </span>
-      ))}
-      {!disabled && (
-        <select value="" onChange={(e) => { if (e.target.value && !selected.includes(e.target.value)) onChange([...selected, e.target.value]); }}
-          style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: '11px', color: 'var(--color-text-muted)', cursor: 'pointer', padding: '2px 0' }}>
-          <option value="">{placeholder ?? '+ Add…'}</option>
-          {options.filter((o) => !selected.includes(o)).map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
-      )}
-    </div>
-  );
-}
 
 function SubHeading({ children }: { children: React.ReactNode }) {
   return (

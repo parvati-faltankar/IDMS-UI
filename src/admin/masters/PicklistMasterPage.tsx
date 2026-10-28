@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Edit2, Filter, Plus, Save, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AdminShell from '../AdminShell';
+import { Toggle } from '../../components/common/SwitchControls';
 import { findGroupForMasterKey, findMasterByKey } from '../adminNavConfig';
 import { recordRecentAdminMaster } from '../adminStorage';
 import { AdminListPageShell } from '../../experience/components/AdminListPageShell';
-import { MasterFilterDrawer } from '../../components/common/MasterFilterDrawer';
+import MasterFilterDrawer from '../../components/common/MasterFilterDrawer';
 import { HelpDrawer } from '../../experience/components/HelpDrawer';
 import { getHelpTopic } from '../../experience/help/helpTopics';
 import { loadPicklistMasterState, savePicklistMasterState } from './picklist-master/picklistMasterStore';
@@ -1081,12 +1082,6 @@ const DField: React.FC<DFieldProps> = ({ label, required, mt, children }) => (
   </div>
 );
 
-interface ToggleProps { checked: boolean; onChange: (v: boolean) => void; activeColor?: string; }
-const Toggle: React.FC<ToggleProps> = ({ checked, onChange, activeColor = '#2563EB' }) => (
-  <button type="button" onClick={() => onChange(!checked)} style={{ width: '44px', height: '24px', borderRadius: '12px', background: checked ? activeColor : '#D1D5DB', border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
-    <span style={{ position: 'absolute', top: '2px', left: checked ? '22px' : '2px', width: '20px', height: '20px', borderRadius: '50%', background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
-  </button>
-);
 
 const roStyle: React.CSSProperties = {
   padding: '9px 14px', fontSize: '13px', color: 'var(--color-text)',

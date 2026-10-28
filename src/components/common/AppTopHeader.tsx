@@ -2,8 +2,10 @@ import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'r
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  CalendarDays,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
   FilePlus2,
   HelpCircle,
   Keyboard,
@@ -137,6 +139,8 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
 
   const quickActions = [
     { key: 'job-card', label: 'Job Card', href: '#/job-card', icon: <ClipboardCheck size={16} /> },
+    { key: 'appointment', label: 'Appointment', href: '#/appointment', icon: <CalendarDays size={16} /> },
+    { key: 'vehicle-inspection', label: 'Vehicle Inspection', href: '#/vehicle-inspection', icon: <ClipboardList size={16} /> },
     { key: 'service-estimate', label: 'Estimate', href: '#/service-estimate', icon: <FilePlus2 size={16} /> },
     { key: 'purchase-order', label: 'Purchase Order', href: '#/purchase-order/new', icon: <ShoppingCart size={16} /> },
     { key: 'sale-order', label: 'Sale Order', href: '#/sale-order/new', icon: <ShoppingBag size={16} /> },
@@ -338,11 +342,12 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     activeLeaf === 'approval-studio'
       ? t('module.approvalStudio')
       : activeLeaf === 'purchase-requisition' ||
+        activeLeaf === 'part-purchase-requisition-1' ||
     activeLeaf === 'purchase-order' ||
     activeLeaf === 'purchase-receipt' ||
     activeLeaf === 'purchase-invoice'
       ? t('module.procurement')
-      : activeLeaf === 'job-card'
+      : activeLeaf === 'job-card' || activeLeaf === 'appointment' || activeLeaf === 'vehicle-inspection'
         ? t('module.services')
         : activeLeaf === 'sale-order' ||
           activeLeaf === 'sale-allocation-requisition' ||

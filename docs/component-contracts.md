@@ -2,6 +2,8 @@
 
 This document defines the reusable experience components. AI tools must follow these contracts instead of creating one-off alternatives.
 
+These are composition guidelines, not evidence that every component is used in production. See the [UI component implementation catalogue](ui-component-catalogue.md) for current source contracts, adoption, responsibility boundaries and compatibility notes. Existing screens are not authorized for migration or redesign merely because a guideline describes a preferred pattern.
+
 ## PageHeader
 
 Purpose: Standard page title, description, breadcrumb, status, actions, and help entry.
@@ -140,7 +142,7 @@ Purpose: Standard layout wrapper that enforces the approved admin page structure
 
 Rules:
 
-- Use for every new admin list page and specialised admin page that is not a multi-section config form.
+- Use for form/config and specialised admin pages that need this header/summary/toolbar composition. For compact list/table pages, use the AdminListPageShell contract below.
 - Do not use inside `AdminConfigShell` — the two shells are mutually exclusive.
 - `helpTopicId` must reference a real topic in `helpTopics.ts`. Do not pass a placeholder id.
 - `summaryItems` should show 3–6 meaningful metrics. Omit the prop entirely for pure config pages.
