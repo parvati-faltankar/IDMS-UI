@@ -24,6 +24,7 @@ import {
   CreatePurchaseRequisition,
   PartsDocumentPage,
   PartsPurchaseOrderDocumentPage,
+  PartsPurchaseReceiptDocumentPage,
   CreateSaleAllocation,
   CreateSaleAllocationRequisition,
   CreateSaleInvoice,
@@ -42,6 +43,7 @@ export function renderCreateRoutes({
     <>
       <Route path={paths.partsPurchaseRequisitionCreate} element={<PartsDocumentPage />} />
       <Route path={paths.partsPurchaseOrderCreate} element={<PartsPurchaseOrderDocumentPage />} />
+      <Route path={paths.partsPurchaseReceiptCreate} element={<PartsPurchaseReceiptDocumentPage />} />
       <Route
         path={paths.approvalStudioCreate}
         element={

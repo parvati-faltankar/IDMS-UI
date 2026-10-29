@@ -16,6 +16,8 @@ export const PartsCataloguePage = lazy(() => import('../pages/parts-purchase-req
 export const PartsDocumentPage = lazy(() => import('../pages/parts-purchase-requisition-1/PartsDocumentPage'));
 export const PartsPurchaseOrderCataloguePage = lazy(() => import('../pages/part-purchase-order/PartsPurchaseOrderCataloguePage'));
 export const PartsPurchaseOrderDocumentPage = lazy(() => import('../pages/part-purchase-order/PartsPurchaseOrderDocumentPage'));
+export const PartsPurchaseReceiptCataloguePage = lazy(() => import('../pages/part-purchase-receipt/PartsPurchaseReceiptCataloguePage'));
+export const PartsPurchaseReceiptDocumentPage = lazy(() => import('../pages/part-purchase-receipt/PartsPurchaseReceiptDocumentPage'));
 export const CreateJobCard = lazy(() => import('../pages/job-card/CreateJobCard'));
 export const CreateVehicleInspection = lazy(() => import('../pages/vehicle-inspection/CreateVehicleInspection'));
 export const AppointmentCatalogueView = lazy(() => import('../pages/appointment/AppointmentCatalogueView'));

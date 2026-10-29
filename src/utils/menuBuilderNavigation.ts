@@ -73,6 +73,7 @@ export const defaultMenuItemRouteByKey: Record<string, string> = {
   'purchase-requisition': paths.purchaseRequisitionList,
   'part-purchase-requisition-1': paths.partsPurchaseRequisitionList,
   'part-purchase-order': paths.partsPurchaseOrderList,
+  'part-purchase-receipt': paths.partsPurchaseReceiptList,
   'job-card': paths.jobCardList,
   appointment: paths.appointmentList,
   'vehicle-inspection': paths.vehicleInspectionList,
@@ -243,14 +244,16 @@ function mergeCanonicalGroups(existingSection: MenuSectionData, canonicalSection
 
 function mergeWithCanonicalNavigation(config: MenuConfiguration): MenuConfiguration {
   const canonicalSections = createCanonicalSections();
-  const relocatedItemKey = 'part-purchase-requisition-1';
+  const relocatedItemKeys = new Set(['part-purchase-requisition-1', 'part-purchase-receipt']);
+  let receiptItemFound = false;
   const normalizedSections = config.sections.map((section) => ({
     ...section,
     level2Groups: section.level2Groups.map((level2) => ({
       ...level2,
-      items: section.label === 'Spare Parts' && level2.label === 'Procurement'
+      items: (section.label === 'Spare Parts' && level2.label === 'Procurement'
         ? level2.items
-        : level2.items.filter((item) => item.key !== relocatedItemKey),
+        : level2.items.filter((item) => !relocatedItemKeys.has(item.key)))
+        .filter((item) => { if (item.key !== 'part-purchase-receipt') return true; if (receiptItemFound) return false; receiptItemFound = true; return true; }),
     })),
   }));
   const existingSectionsByLabel = new Map(normalizedSections.map((section) => [section.label, section]));

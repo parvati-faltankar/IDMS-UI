@@ -17,6 +17,7 @@ import {
 import type { ReactNode, RefObject, UIEvent } from 'react';
 import { confirmPartsNavigation } from '../../pages/parts-purchase-requisition-1/partsNavigationGuard';
 import { confirmPartsPurchaseOrderNavigation } from '../../pages/part-purchase-order/partsPurchaseOrderNavigationGuard';
+import { confirmReceiptNavigation } from '../../pages/part-purchase-receipt/partsReceiptNavigation';
 
 export type ActiveLeaf =
   | 'approval-studio'
@@ -24,6 +25,7 @@ export type ActiveLeaf =
   | 'purchase-requisition'
   | 'part-purchase-requisition-1'
   | 'part-purchase-order'
+  | 'part-purchase-receipt'
   | 'purchase-order'
   | 'purchase-receipt'
   | 'purchase-invoice'
@@ -213,6 +215,12 @@ export const menuStructure: Level1Item[] = [
                 icon: ShoppingCart,
                 route: '/part-purchase-order',
               },
+              {
+                key: 'part-purchase-receipt',
+                label: 'Part Purchase Receipt',
+                icon: PackageCheck,
+                route: '/part-purchase-receipt',
+              },
             ],
           },
         ],
@@ -347,7 +355,7 @@ export const menuStructure: Level1Item[] = [
 ];
 
 export function navigateToHash(hash: string) {
-  if (!confirmPartsNavigation() || !confirmPartsPurchaseOrderNavigation()) return;
+  if (!confirmPartsNavigation() || !confirmPartsPurchaseOrderNavigation() || !confirmReceiptNavigation()) return;
   window.location.assign(`${window.location.pathname}${window.location.search}${hash}`);
 }
 

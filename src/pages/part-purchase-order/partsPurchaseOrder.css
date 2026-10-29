@@ -1,0 +1,31 @@
+.parts-po-page .parts-po-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-12);
+}
+
+.parts-po-page .parts-po-card-field { display: contents; }
+
+.parts-po-entry-actions { display: flex; align-items: center; gap: 6px; }
+.parts-po-entry .parts-po-picker-state { padding: 16px; color: var(--color-text-muted); }
+.parts-po-entry .parts-po-picker-state .btn { margin-left: 12px; }
+.parts-po-entry .po-create__requisition-results-table [aria-selected='true'] { background: var(--color-surface-subtle); }
+
+.parts-po-supplier-snapshot {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin: 16px 0 0;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+}
+
+.parts-po-supplier-snapshot dt { color: var(--color-text-muted); font-size: var(--font-size-12); }
+.parts-po-supplier-snapshot dd { margin: 4px 0 0; color: var(--color-text); font-size: var(--font-size-13); overflow-wrap: anywhere; }
+

@@ -1,0 +1,4 @@
+.parts-receipt-line-actions { display: flex; align-items: center; gap: 6px; }
+.parts-receipt-preview-notice { padding: 10px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: var(--font-size-12); }
+.parts-receipt-picker-state { padding: 12px; color: var(--color-text-muted); }
+.parts-receipt-page .po-create__requisition-option[aria-selected='true'] { background: var(--color-surface-hover); }

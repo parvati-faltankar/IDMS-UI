@@ -32,7 +32,7 @@ function convertMenuSectionToLevel1Item(section: MenuSectionData): Level1Item {
       label: level2.label,
       hideLabel: level2.hideLabel,
       level3: level2.items
-        .filter((item) => item.isVisible !== false && (import.meta.env.DEV || !['part-purchase-requisition-1', 'part-purchase-order'].includes(item.key)))
+        .filter((item) => item.isVisible !== false && (import.meta.env.DEV || !['part-purchase-requisition-1', 'part-purchase-order', 'part-purchase-receipt'].includes(item.key)))
         .map((item) => ({
         key: item.key,
         label: item.label,

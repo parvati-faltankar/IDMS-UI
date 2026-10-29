@@ -20,6 +20,8 @@ export const paths = {
   partsPurchaseRequisitionCreate: '/part-purchase-requisition-1/new',
   partsPurchaseOrderList: '/part-purchase-order',
   partsPurchaseOrderCreate: '/part-purchase-order/new',
+  partsPurchaseReceiptList: '/part-purchase-receipt',
+  partsPurchaseReceiptCreate: '/part-purchase-receipt/new',
   jobCardList: '/job-card',
   jobCardCreate: '/job-card/new',
   vehicleInspectionList: '/vehicle-inspection',

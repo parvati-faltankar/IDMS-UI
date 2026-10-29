@@ -11,6 +11,7 @@ import {
   PurchaseRequisitionCatalogueView,
   PartsCataloguePage,
   PartsPurchaseOrderCataloguePage,
+  PartsPurchaseReceiptCataloguePage,
   PurchaseOrderList,
   SaleAllocationList,
   SaleAllocationRequisitionList,
@@ -41,6 +42,7 @@ export function renderListRoutes({
     <>
       <Route path={paths.partsPurchaseRequisitionList} element={<PartsCataloguePage />} />
       <Route path={paths.partsPurchaseOrderList} element={<PartsPurchaseOrderCataloguePage />} />
+      <Route path={paths.partsPurchaseReceiptList} element={<PartsPurchaseReceiptCataloguePage />} />
       <Route
         path={paths.approvalStudioList}
         element={

@@ -1,10 +1,17 @@
+import { createPoId } from './partsPurchaseOrderId';
 import { applyCommittedPoImpact, quantity, quantityText, type PartsAudit, type PartsDocument } from '../parts-purchase-requisition-1/partsDomain';
 import { openPartsProcurementDatabase, PARTS_PO_STORES, PARTS_PR_STORES, requestValue, transactionDone } from '../parts-purchase-requisition-1/partsProcurementDb';
 import {
-  PartsPurchaseOrderDomainError, createPoDocument, derivePoLine, derivePoProgress, editPoDocument, poTotals, requirePoGrant,
+  PartsPurchaseOrderDomainError, createPoDocument, derivePoLine, derivePoProgress, editPoDocument, poTotals, requirePoGrant, requirePoPolicy,
   type PartsPurchaseOrderAttachment, type PartsPurchaseOrderAudit, type PartsPurchaseOrderContext, type PartsPurchaseOrderDocument,
   type PartsPurchaseOrderInput, type PartsPurchaseOrderSources, type PurchaseRequisitionSourceLink,
 } from './partsPurchaseOrderDomain';
+
+import { partsPurchaseOrderHolds } from './partsPurchaseOrderPolicy';
+import { projectPo, queryPoRows, type PoCatalogueQuery, type PoCatalogueRow } from './partsPurchaseOrderCatalogue';
+import { summarizePoRequisition, type PoRequisitionSummary } from './partsPurchaseOrderEntry';
+
+export type PoSourceVersions = Record<string, { version: number; lines: Record<string, number> }>;
 
 export const PARTS_PO_UPDATED_EVENT = 'part-purchase-order:updated';
 const SEED_COUNT = 110;
@@ -16,6 +23,8 @@ export interface PartsPurchaseOrderCommand {
   documentId?: string;
   expectedVersion?: number;
   expectedLineVersion?: number;
+  expectedSources?: PoSourceVersions;
+  expectedLines?: Record<string, number>;
   input?: PartsPurchaseOrderInput;
   lineId?: string;
   amount?: string;
@@ -104,7 +113,7 @@ async function ensureSeedData(database: IDBDatabase, sources: PartsPurchaseOrder
     requestValue<IDBValidKey[]>(readTx.objectStore(PARTS_PO_STORES.documents).getAllKeys()),
     requestValue<PartsDocument[]>(readTx.objectStore(PARTS_PR_STORES.documents).getAll()),
   ]);
-  if (version === SEED_VERSION && keys.filter((key) => String(key).startsWith('parts-po-seed-') || String(key).startsWith('PO-')).length >= SEED_COUNT) return;
+  if (version === SEED_VERSION) return;
   const existing = new Set(keys.map(String));
   const seeded = Array.from({ length: SEED_COUNT }, (_, offset) => createSeedDocument(offset + 1, sources, prDocuments));
   const tx = database.transaction([PARTS_PO_STORES.documents, PARTS_PO_STORES.audit, PARTS_PO_STORES.meta], 'readwrite');
@@ -118,132 +127,237 @@ async function ensureSeedData(database: IDBDatabase, sources: PartsPurchaseOrder
 
 function sourceKey(source: PurchaseRequisitionSourceLink): string { return `${source.documentId}:${source.lineId}`; }
 
-async function applySourceImpacts(tx: IDBTransaction, context: PartsPurchaseOrderContext, before: PartsPurchaseOrderDocument | null, after: PartsPurchaseOrderDocument, reason?: string) {
+export function validatePoCommandAccess(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, command: PartsPurchaseOrderCommand) {
+  requirePoPolicy(sources);
+  const action = ({ create: 'create', edit: 'edit', 'delete-line': 'delete-line', 'cancel-line': 'cancel', 'cancel-document': 'cancel', 'manual-close': 'close', attach: 'attachment-add', 'remove-attachment': 'attachment-remove' } as const)[command.type];
+  if (!action) throw new Error('Unsupported Purchase Order action.');
+  requirePoGrant(context, action);
+  const hold = command.type.startsWith('cancel') ? partsPurchaseOrderHolds.cancellation : command.type === 'manual-close' ? partsPurchaseOrderHolds.close : command.type === 'attach' || command.type === 'remove-attachment' || command.initialAttachments?.length ? partsPurchaseOrderHolds.attachment : '';
+  if (hold) throw new PartsPurchaseOrderDomainError([{ field: 'action', message: hold }]);
+}
+
+export function poCommandSignature(command: PartsPurchaseOrderCommand) {
+  // All currently executable commands carry only JSON data. Binary operations remain held.
+  const { id: _id, ...payload } = command;
+  return JSON.stringify(payload, (_key, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
+}
+
+export function nextPoSequence(numbers: string[], year: number, previous: number) {
+  const prefix = `PPO-${year}-`;
+  return Math.max(10000 + previous, ...numbers.filter((number) => number.startsWith(prefix)).map((number) => Number(number.slice(prefix.length))).filter(Number.isSafeInteger)) - 10000 + 1;
+}
+
+async function readCatalogueRows(database: IDBDatabase, context: PartsPurchaseOrderContext): Promise<PoCatalogueRow[]> {
+  return new Promise((resolve, reject) => {
+    const rows: PoCatalogueRow[] = [];
+    const tx = database.transaction(PARTS_PO_STORES.documents, 'readonly');
+    const request = tx.objectStore(PARTS_PO_STORES.documents).openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) return;
+      const document = cursor.value as PartsPurchaseOrderDocument;
+      if (accessible(context, document)) rows.push(projectPo(document));
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve(rows);
+    tx.onerror = () => reject(tx.error ?? new Error('Purchase Orders could not be read.'));
+    tx.onabort = tx.onerror;
+  });
+}
+
+async function sourceSnapshots(tx: IDBTransaction, context: PartsPurchaseOrderContext, document: PartsPurchaseOrderDocument) {
+  const versions: PoSourceVersions = {};
+  const available: Record<string, string> = {};
+  for (const line of document.lines.filter((line) => !line.deleted && line.source)) {
+    const source = line.source!;
+    const pr = await requestValue<PartsDocument | undefined>(tx.objectStore(PARTS_PR_STORES.documents).get(source.documentId));
+    if (!pr || pr.organisationId !== context.organisationId || pr.branchId !== context.branchId) throw new Error('A linked Purchase Requisition is unavailable.');
+    const prLine = pr.lines.find((item) => item.id === source.lineId && !item.deleted);
+    if (!prLine) throw new Error('A linked Purchase Requisition line is unavailable.');
+    versions[pr.id] ??= { version: pr.version, lines: {} };
+    versions[pr.id].lines[prLine.id] = prLine.version;
+    const own = prLine.poReferences.find((reference) => reference.poId === document.id && reference.poLineId === line.id);
+    available[line.id] = quantityText(quantity(prLine.pendingQty) + quantity(own?.quantity ?? '0'));
+  }
+  return { versions, available };
+}
+
+export function validatePoSourceClaim(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, pr: PartsDocument, line: PartsPurchaseOrderDocument['lines'][number], poId: string, previouslyLinked: boolean, expected?: PoSourceVersions) {
+  if (pr.organisationId !== context.organisationId || pr.branchId !== context.branchId) throw new Error('Purchase Requisition source is unavailable or outside your scope.');
+  const source = line.source;
+  if (!source || source.documentId !== pr.id) throw new Error('Purchase Requisition source identity is invalid.');
+  const currentLine = pr.lines.find((item) => item.id === source.lineId && !item.deleted);
+  if (!currentLine || ['Cancelled', 'Closed', 'Expired'].includes(currentLine.status) || !['Open', 'Partially Ordered', ...(previouslyLinked ? ['Fully Ordered'] : [])].includes(pr.status)) throw new Error('Purchase Requisition source is no longer eligible.');
+  if (source.branchId !== pr.branchId || source.documentNumber !== pr.number) throw new Error('Purchase Requisition reference does not match the saved source.');
+  if (!sources.financialYearOpen(pr.documentDate) || !sources.periodOpen(pr.documentDate)) throw new Error('The source Purchase Requisition financial year or period is closed.');
+  const version = expected?.[pr.id];
+  if ((version?.version ?? source.documentVersion) !== pr.version || (version?.lines[source.lineId] ?? source.lineVersion) !== currentLine.version) throw new PartsPurchaseOrderDomainError([{ field: 'source', message: 'The selected Purchase Requisition has changed. Refresh and try again.' }]);
+  if (line.productCode !== currentLine.productCode || line.uom !== currentLine.uom) throw new Error('PR-derived Product and UOM must match the source line.');
+  const own = currentLine.poReferences.find((reference) => reference.poId === poId && reference.poLineId === line.id);
+  const previous = quantity(own?.quantity ?? '0');
+  const effective = quantity(line.orderQty) - quantity(line.cancelledQty);
+  if (effective < previous) throw new Error(partsPurchaseOrderHolds.release);
+  if (effective - previous > quantity(currentLine.pendingQty)) throw new PartsPurchaseOrderDomainError([{ field: `lines.${line.id}.orderQty`, message: 'Ordered Quantity exceeds current eligible Purchase Requisition pending quantity.' }]);
+  if (previouslyLinked && !own) throw new Error('The saved PR claim could not be verified. Refresh and reconcile the source.');
+}
+
+async function applySourceImpacts(tx: IDBTransaction, context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, before: PartsPurchaseOrderDocument | null, after: PartsPurchaseOrderDocument, expected: PoSourceVersions | undefined) {
   const prior = new Map((before?.lines ?? []).filter((line) => !line.deleted && line.source).map((line) => [sourceKey(line.source!), line]));
   const next = new Map(after.lines.filter((line) => !line.deleted && line.source).map((line) => [sourceKey(line.source!), line]));
-  const keys = new Set([...prior.keys(), ...next.keys()]);
-  for (const key of keys) {
-    const oldLine = prior.get(key);
-    const newLine = next.get(key);
-    const source = newLine?.source ?? oldLine?.source;
-    if (!source) continue;
-    const pr = await requestValue<PartsDocument | undefined>(tx.objectStore(PARTS_PR_STORES.documents).get(source.documentId));
-    if (!pr || pr.organisationId !== context.organisationId || pr.branchId !== context.branchId) throw new PartsPurchaseOrderDomainError([{ field: 'source', message: 'Purchase Requisition source is unavailable or outside your scope.' }]);
-    const currentLine = pr.lines.find((line) => line.id === source.lineId && !line.deleted);
-    if (!currentLine) throw new PartsPurchaseOrderDomainError([{ field: 'source', message: 'Purchase Requisition line is no longer eligible.' }]);
-    const effective = newLine ? quantityText(Math.max(0, quantity(newLine.orderQty) - quantity(newLine.cancelledQty))) : '0';
-    const revision = Math.max(currentLine.poReferences.find((item) => item.poId === after.id && item.poLineId === (newLine?.id ?? oldLine?.id))?.revision ?? 0, oldLine?.version ?? 0) + 1;
-    const changed = applyCommittedPoImpact(pr, source.lineId, { poId: after.id, poLineId: newLine?.id ?? oldLine!.id, revision, effectiveQuantity: effective, committed: true, safeReversal: true, downstreamBlocked: Boolean((oldLine && (quantity(oldLine.receivedQty) > 0 || quantity(oldLine.invoicedQty) > 0))) });
+  const snapshots = new Map<string, PartsDocument>();
+  // Read and validate every source before writing any source. Two lines from one PR
+  // share the same initial version rather than conflicting with our own first write.
+  for (const line of next.values()) {
+    const source = line.source!;
+    let pr = snapshots.get(source.documentId);
+    if (!pr) {
+      pr = await requestValue<PartsDocument | undefined>(tx.objectStore(PARTS_PR_STORES.documents).get(source.documentId));
+      if (!pr || pr.organisationId !== context.organisationId || pr.branchId !== context.branchId) throw new Error('Purchase Requisition source is unavailable or outside your scope.');
+      snapshots.set(pr.id, pr);
+    }
+    const oldLine = prior.get(sourceKey(source));
+    validatePoSourceClaim(context, sources, pr, line, after.id, Boolean(oldLine), expected);
+  }
+  for (const [key] of prior) if (!next.has(key)) throw new Error(partsPurchaseOrderHolds.release);
+  for (const line of next.values()) {
+    const source = line.source!;
+    const pr = snapshots.get(source.documentId)!;
+    const currentLine = pr.lines.find((item) => item.id === source.lineId)!;
+    const own = currentLine.poReferences.find((reference) => reference.poId === after.id && reference.poLineId === line.id);
+    const effective = quantityText(quantity(line.orderQty) - quantity(line.cancelledQty));
+    if (own?.quantity === effective) continue;
+    const changed = applyCommittedPoImpact(pr, source.lineId, { poId: after.id, poLineId: line.id, revision: (own?.revision ?? 0) + 1, effectiveQuantity: effective, committed: true, safeReversal: false, downstreamBlocked: false });
     const touched = { ...changed, version: changed.version + 1, updatedBy: context.userName, updatedAt: after.updatedAt };
+    snapshots.set(pr.id, touched);
     tx.objectStore(PARTS_PR_STORES.documents).put(touched);
-    tx.objectStore(PARTS_PR_STORES.audit).put({ id: crypto.randomUUID(), documentId: touched.id, action: effective === '0' ? 'po-release' : 'po-impact', actor: context.userName, at: after.updatedAt, before: pr, after: touched, reason } satisfies PartsAudit);
+    tx.objectStore(PARTS_PR_STORES.audit).put({ id: createPoId(), documentId: touched.id, action: 'po-impact', actor: context.userName, at: after.updatedAt, before: pr, after: touched } satisfies PartsAudit);
   }
 }
 
 export const partsPurchaseOrderRepository = {
-  async previewNextNumber(): Promise<string> {
+  /** Readonly Receipt preview source; deliberately does not seed or mutate PO data. */
+  async readReceiptSources(context: PartsPurchaseOrderContext): Promise<PartsPurchaseOrderDocument[]> {
+    requirePoGrant(context, 'view');
     const db = await openPartsProcurementDatabase();
-    try { const sequence = await requestValue<number | undefined>(db.transaction(PARTS_PO_STORES.meta, 'readonly').objectStore(PARTS_PO_STORES.meta).get('sequence')) ?? 0; return `PPO-${new Date().getFullYear()}-${String(sequence + 10001).padStart(5, '0')}`; }
-    finally { db.close(); }
+    try {
+      const documents = await requestValue<PartsPurchaseOrderDocument[]>(db.transaction(PARTS_PO_STORES.documents, 'readonly').objectStore(PARTS_PO_STORES.documents).getAll());
+      return documents.filter((document) => accessible(context, document));
+    } finally { db.close(); }
   },
-  async list(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources): Promise<PartsPurchaseOrderDocument[]> {
-    requirePoGrant(context, 'view'); const db = await openPartsProcurementDatabase();
-    try { await ensureSeedData(db, sources); return (await requestValue<PartsPurchaseOrderDocument[]>(db.transaction(PARTS_PO_STORES.documents, 'readonly').objectStore(PARTS_PO_STORES.documents).getAll())).filter((document) => accessible(context, document)); }
+  async query(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, query: PoCatalogueQuery) {
+    requirePoGrant(context, 'view');
+    const db = await openPartsProcurementDatabase();
+    try { await ensureSeedData(db, sources); return queryPoRows(await readCatalogueRows(db, context), query); }
     finally { db.close(); }
   },
   async get(context: PartsPurchaseOrderContext, id: string): Promise<PartsPurchaseOrderDocument | null> {
     requirePoGrant(context, 'view'); const db = await openPartsProcurementDatabase();
-    try { const document = await requestValue<PartsPurchaseOrderDocument | undefined>(db.transaction(PARTS_PO_STORES.documents, 'readonly').objectStore(PARTS_PO_STORES.documents).get(id)); return document && accessible(context, document) ? document : null; }
+    try { const found = await requestValue<PartsPurchaseOrderDocument | undefined>(db.transaction(PARTS_PO_STORES.documents, 'readonly').objectStore(PARTS_PO_STORES.documents).get(id)); return found && accessible(context, found) ? found : null; }
     finally { db.close(); }
+  },
+  async sourceState(context: PartsPurchaseOrderContext, id: string) {
+    requirePoGrant(context, 'source-pr'); const db = await openPartsProcurementDatabase();
+    try {
+      const tx = db.transaction([PARTS_PO_STORES.documents, PARTS_PR_STORES.documents], 'readonly');
+      const document = requireDocument(await requestValue<PartsPurchaseOrderDocument | undefined>(tx.objectStore(PARTS_PO_STORES.documents).get(id)), context);
+      return await sourceSnapshots(tx, context, document);
+    } finally { db.close(); }
   },
   async history(context: PartsPurchaseOrderContext, id: string): Promise<PartsPurchaseOrderAudit[]> {
     requirePoGrant(context, 'history'); const db = await openPartsProcurementDatabase();
-    try { return await requestValue<PartsPurchaseOrderAudit[]>(db.transaction(PARTS_PO_STORES.audit, 'readonly').objectStore(PARTS_PO_STORES.audit).index('documentId').getAll(id)); }
-    finally { db.close(); }
+    try {
+      const tx = db.transaction([PARTS_PO_STORES.documents, PARTS_PO_STORES.audit], 'readonly');
+      requireDocument(await requestValue<PartsPurchaseOrderDocument | undefined>(tx.objectStore(PARTS_PO_STORES.documents).get(id)), context);
+      return await requestValue<PartsPurchaseOrderAudit[]>(tx.objectStore(PARTS_PO_STORES.audit).index('documentId').getAll(id));
+    } finally { db.close(); }
   },
-  async attachments(context: PartsPurchaseOrderContext, id: string): Promise<PartsPurchaseOrderAttachment[]> {
-    requirePoGrant(context, 'attachment-view'); const db = await openPartsProcurementDatabase();
-    try { return await requestValue<PartsPurchaseOrderAttachment[]>(db.transaction(PARTS_PO_STORES.attachments, 'readonly').objectStore(PARTS_PO_STORES.attachments).index('documentId').getAll(id)); }
-    finally { db.close(); }
+  async attachments(context: PartsPurchaseOrderContext, _id: string): Promise<PartsPurchaseOrderAttachment[]> {
+    requirePoGrant(context, 'attachment-view'); throw new Error(partsPurchaseOrderHolds.attachment);
   },
-  async eligibleRequisitionLines(context: PartsPurchaseOrderContext, documentId?: string): Promise<EligiblePurchaseRequisitionLine[]> {
-    requirePoGrant(context, 'create'); const db = await openPartsProcurementDatabase();
+  async eligibleRequisitions(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, documentId?: string): Promise<PoRequisitionSummary[]> {
+    requirePoGrant(context, 'source-pr'); requirePoPolicy(sources);
+    if (sources.policy.prSelection === 'Not Allowed') throw new Error('Purchase Requisition selection is not allowed for this Purchase Order.');
+    const db = await openPartsProcurementDatabase();
+    try {
+      const store = db.transaction(PARTS_PR_STORES.documents, 'readonly').objectStore(PARTS_PR_STORES.documents);
+      const documents = documentId ? [await requestValue<PartsDocument | undefined>(store.get(documentId))] : await requestValue<PartsDocument[]>(store.getAll());
+      return documents.flatMap((document) => { const summary = document && summarizePoRequisition(document, context, sources); return summary ? [summary] : []; });
+    } finally { db.close(); }
+  },
+  async sourceRequisition(context: PartsPurchaseOrderContext, documentId: string): Promise<PartsDocument> {
+    requirePoGrant(context, 'source-pr');
+    const db = await openPartsProcurementDatabase();
+    try {
+      const document = await requestValue<PartsDocument | undefined>(db.transaction(PARTS_PR_STORES.documents, 'readonly').objectStore(PARTS_PR_STORES.documents).get(documentId));
+      if (!document || document.organisationId !== context.organisationId || document.branchId !== context.branchId) throw new Error('This Purchase Requisition is unavailable or outside your scope.');
+      return document;
+    } finally { db.close(); }
+  },
+  async eligibleRequisitionLines(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, documentId?: string): Promise<EligiblePurchaseRequisitionLine[]> {
+    requirePoGrant(context, 'source-pr'); requirePoPolicy(sources);
+    if (sources.policy.prSelection === 'Not Allowed') throw new Error('Purchase Requisition selection is not allowed for this Purchase Order.');
+    const db = await openPartsProcurementDatabase();
     try {
       const documents = await requestValue<PartsDocument[]>(db.transaction(PARTS_PR_STORES.documents, 'readonly').objectStore(PARTS_PR_STORES.documents).getAll());
-      return documents.filter((document) => (!documentId || document.id === documentId) && document.organisationId === context.organisationId && document.branchId === context.branchId && ['Open', 'Partially Ordered'].includes(document.status)).flatMap((document) => document.lines.filter((line) => !line.deleted && quantity(line.pendingQty) > 0).map((line) => ({ documentId: document.id, documentNumber: document.number, documentVersion: document.version, lineId: line.id, lineVersion: line.version, productCode: line.productCode, productName: line.productName, uom: line.uom, requestedQty: line.requestedQty, pendingQty: line.pendingQty, priority: line.priority, requirementDate: line.requirementDate, supplierReference: document.supplierReference, branchId: document.branchId })));
+      return documents.filter((document) => (!documentId || document.id === documentId) && document.organisationId === context.organisationId && document.branchId === context.branchId && ['Open', 'Partially Ordered'].includes(document.status) && sources.financialYearOpen(document.documentDate) && sources.periodOpen(document.documentDate)).flatMap((document) => document.lines.filter((line) => !line.deleted && quantity(line.pendingQty) > 0 && !['Cancelled', 'Closed', 'Expired'].includes(line.status)).map((line) => ({ documentId: document.id, documentNumber: document.number, documentVersion: document.version, lineId: line.id, lineVersion: line.version, productCode: line.productCode, productName: line.productName, uom: line.uom, requestedQty: line.requestedQty, pendingQty: line.pendingQty, priority: line.priority, requirementDate: line.requirementDate, supplierReference: document.supplierReference, branchId: document.branchId })));
     } finally { db.close(); }
   },
   async execute(context: PartsPurchaseOrderContext, sources: PartsPurchaseOrderSources, command: PartsPurchaseOrderCommand): Promise<PartsPurchaseOrderDocument> {
     if (!command.id) throw new Error('A command ID is required.');
+    validatePoCommandAccess(context, sources, command);
+    const signature = poCommandSignature(command);
     const db = await openPartsProcurementDatabase();
-    const stores = [...Object.values(PARTS_PO_STORES), PARTS_PR_STORES.documents, PARTS_PR_STORES.audit];
-    const tx = db.transaction(stores, 'readwrite'); const done = transactionDone(tx);
+    const tx = db.transaction([...Object.values(PARTS_PO_STORES), PARTS_PR_STORES.documents, PARTS_PR_STORES.audit], 'readwrite');
+    const done = transactionDone(tx);
+    void done.catch(() => undefined);
     try {
-      const receipt = await requestValue<{ documentId: string } | undefined>(tx.objectStore(PARTS_PO_STORES.receipts).get(command.id));
-      if (receipt) { const prior = requireDocument(await requestValue<PartsPurchaseOrderDocument | undefined>(tx.objectStore(PARTS_PO_STORES.documents).get(receipt.documentId)), context); await done; return prior; }
+      const receipt = await requestValue<{ documentId: string; signature?: string; actorId?: string } | undefined>(tx.objectStore(PARTS_PO_STORES.receipts).get(command.id));
+      if (receipt) {
+        if (receipt.signature !== signature || receipt.actorId !== context.userId) throw new Error('This submission ID belongs to a different request. Refresh before retrying.');
+        const prior = requireDocument(await requestValue<PartsPurchaseOrderDocument | undefined>(tx.objectStore(PARTS_PO_STORES.documents).get(receipt.documentId)), context);
+        await done; return prior;
+      }
       const old = command.documentId ? requireDocument(await requestValue<PartsPurchaseOrderDocument | undefined>(tx.objectStore(PARTS_PO_STORES.documents).get(command.documentId)), context) : null;
-      if (command.type !== 'create' && !old) throw new PartsPurchaseOrderDomainError([{ field: 'document', message: 'A saved Part Purchase Order is required.' }]);
-      if (old && old.version !== command.expectedVersion) throw new PartsPurchaseOrderDomainError([{ field: 'version', message: 'This Part Purchase Order was updated by another user. Refresh and try again.' }]);
-      const now = new Date().toISOString(); let next: PartsPurchaseOrderDocument;
+      if (command.type !== 'create' && !old) throw new Error('A saved Purchase Order is required.');
+      if (command.type === 'create' && old) throw new Error('Create cannot overwrite an existing Purchase Order.');
+      if (old && old.version !== command.expectedVersion) throw new PartsPurchaseOrderDomainError([{ field: 'version', message: 'This Purchase Order has changed. Refresh and try again.' }]);
+      if (old && old.status !== 'Open') throw new Error('This Purchase Order is not editable in its current status.');
+      const now = new Date().toISOString();
+      let next: PartsPurchaseOrderDocument;
       if (command.type === 'create') {
         if (!command.input) throw new Error('Purchase Order input is required.');
-        const sequence = await requestValue<number | undefined>(tx.objectStore(PARTS_PO_STORES.meta).get('sequence')) ?? 0;
-        next = createPoDocument(crypto.randomUUID(), `PPO-${new Date(now).getFullYear()}-${String(sequence + 10001).padStart(5, '0')}`, command.input, context, sources, now);
-        next = { ...next, attachmentCount: command.initialAttachments?.length ?? 0 };
-        tx.objectStore(PARTS_PO_STORES.meta).put(sequence + 1, 'sequence');
-        for (const attachment of command.initialAttachments ?? []) tx.objectStore(PARTS_PO_STORES.attachments).put({ ...attachment, documentId: next.id, uploadedAt: now, uploadedBy: context.userName });
-      } else {
-        next = old!;
-        switch (command.type) {
-          case 'edit': if (!command.input) throw new Error('Purchase Order input is required.'); next = editPoDocument(old!, command.input, context, sources, now); break;
-          case 'delete-line': {
-            requirePoGrant(context, 'delete-line', old!); if (!command.reason?.trim()) throw new PartsPurchaseOrderDomainError([{ field: 'reason', message: 'Delete Reason is required.' }]);
-            const line = old!.lines.find((item) => item.id === command.lineId && !item.deleted); if (!line) throw new PartsPurchaseOrderDomainError([{ field: 'line', message: 'Line is unavailable.' }]);
-            if (line.version !== command.expectedLineVersion) throw new PartsPurchaseOrderDomainError([{ field: 'line', message: 'This line was updated. Refresh and try again.' }]);
-            if (quantity(line.receivedQty) || quantity(line.invoicedQty) || line.receiptReferences.length || line.invoiceReferences.length) throw new PartsPurchaseOrderDomainError([{ field: 'line', message: 'Line cannot be deleted because downstream activity exists.' }]);
-            if (old!.lines.filter((item) => !item.deleted).length <= 1) throw new PartsPurchaseOrderDomainError([{ field: 'lines', message: 'At least one active line is required.' }]);
-            next = { ...old!, lines: old!.lines.map((item) => item.id === line.id ? { ...item, deleted: true, version: item.version + 1 } : item), version: old!.version + 1, updatedBy: context.userName, updatedAt: now };
-            break;
-          }
-          case 'cancel-line': {
-            requirePoGrant(context, 'cancel', old!); if (!command.reason?.trim() || !command.remark?.trim()) throw new PartsPurchaseOrderDomainError([{ field: 'reason', message: 'Cancel Reason and Cancel Remark are required.' }]);
-            const line = old!.lines.find((item) => item.id === command.lineId && !item.deleted); if (!line) throw new PartsPurchaseOrderDomainError([{ field: 'line', message: 'Line is unavailable.' }]);
-            if (quantity(line.receivedQty) || quantity(line.invoicedQty) || line.receiptReferences.length || line.invoiceReferences.length) throw new PartsPurchaseOrderDomainError([{ field: 'line', message: 'Only zero-downstream-impact quantity can be cancelled.' }]);
-            const amount = quantity(command.amount ?? ''); const available = quantity(line.orderQty) - quantity(line.cancelledQty) - quantity(line.closedQty);
-            if (!Number.isFinite(amount) || amount <= 0 || amount > available) throw new PartsPurchaseOrderDomainError([{ field: 'amount', message: 'Cancel Qty exceeds the safe unprocessed quantity.' }]);
-            const changed = { ...line, cancelledQty: quantityText(quantity(line.cancelledQty) + amount), pendingReceiptQty: quantityText(available - amount), pendingInvoiceQty: quantityText(available - amount), status: amount === available ? 'Cancelled' as const : line.status, version: line.version + 1 };
-            next = { ...old!, lines: old!.lines.map((item) => item.id === line.id ? changed : item), version: old!.version + 1, updatedBy: context.userName, updatedAt: now };
-            break;
-          }
-          case 'cancel-document': {
-            requirePoGrant(context, 'cancel', old!); if (!command.reason?.trim()) throw new PartsPurchaseOrderDomainError([{ field: 'reason', message: 'Document Cancel Reason is required.' }]);
-            if (old!.lines.some((line) => !line.deleted && (quantity(line.receivedQty) || quantity(line.invoicedQty) || line.receiptReferences.length || line.invoiceReferences.length))) throw new PartsPurchaseOrderDomainError([{ field: 'status', message: 'Only a zero-downstream-impact Purchase Order can be cancelled.' }]);
-            next = { ...old!, status: 'Cancelled', cancelReason: command.reason, lines: old!.lines.map((line) => line.deleted ? line : { ...line, cancelledQty: quantityText(quantity(line.orderQty)), pendingReceiptQty: '0', pendingInvoiceQty: '0', status: 'Cancelled', version: line.version + 1 }), version: old!.version + 1, updatedBy: context.userName, updatedAt: now };
-            break;
-          }
-          case 'manual-close': {
-            requirePoGrant(context, 'close', old!); if (!command.reason?.trim()) throw new PartsPurchaseOrderDomainError([{ field: 'reason', message: 'Manual Close Reason is required.' }]);
-            if (old!.lines.some((line) => !line.deleted && (quantity(line.receivedQty) || quantity(line.invoicedQty) || line.receiptReferences.length || line.invoiceReferences.length))) throw new PartsPurchaseOrderDomainError([{ field: 'status', message: 'Manual Close is limited to zero-downstream-impact quantity.' }]);
-            next = { ...old!, status: 'Closed', closeReason: command.reason, lines: old!.lines.map((line) => line.deleted ? line : { ...line, closedQty: quantityText(Math.max(0, quantity(line.orderQty) - quantity(line.cancelledQty))), pendingReceiptQty: '0', pendingInvoiceQty: '0', status: 'Closed', version: line.version + 1 }), version: old!.version + 1, updatedBy: context.userName, updatedAt: now };
-            break;
-          }
-          case 'attach': {
-            requirePoGrant(context, 'attachment-add', old!); if (old!.status !== 'Open') throw new PartsPurchaseOrderDomainError([{ field: 'status', message: 'Attachments cannot be changed in this status.' }]); if (!command.attachment) throw new Error('Attachment is required.');
-            tx.objectStore(PARTS_PO_STORES.attachments).put({ ...command.attachment, documentId: old!.id, uploadedAt: now, uploadedBy: context.userName }); next = { ...old!, attachmentCount: old!.attachmentCount + 1, version: old!.version + 1, updatedBy: context.userName, updatedAt: now }; break;
-          }
-          case 'remove-attachment': {
-            requirePoGrant(context, 'attachment-remove', old!); if (old!.status !== 'Open' || !command.attachmentId) throw new PartsPurchaseOrderDomainError([{ field: 'attachment', message: 'Attachment cannot be removed.' }]);
-            const attachment = await requestValue<PartsPurchaseOrderAttachment | undefined>(tx.objectStore(PARTS_PO_STORES.attachments).get(command.attachmentId)); if (!attachment || attachment.documentId !== old!.id) throw new PartsPurchaseOrderDomainError([{ field: 'attachment', message: 'Attachment is unavailable.' }]);
-            tx.objectStore(PARTS_PO_STORES.attachments).delete(attachment.id); next = { ...old!, attachmentCount: Math.max(0, old!.attachmentCount - 1), version: old!.version + 1, updatedBy: context.userName, updatedAt: now }; break;
-          }
-        }
-      }
-      if (['create', 'edit', 'delete-line', 'cancel-line', 'cancel-document'].includes(command.type)) await applySourceImpacts(tx, context, old, next, command.reason);
+        const previous = await requestValue<number | undefined>(tx.objectStore(PARTS_PO_STORES.meta).get('sequence')) ?? 0;
+        const numbers = await new Promise<string[]>((resolve, reject) => {
+          const values: string[] = []; const request = tx.objectStore(PARTS_PO_STORES.documents).openCursor();
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => { const cursor = request.result; if (!cursor) { resolve(values); return; } values.push((cursor.value as PartsPurchaseOrderDocument).number); cursor.continue(); };
+        });
+        const sequence = nextPoSequence(numbers, new Date(now).getFullYear(), previous);
+        next = createPoDocument(createPoId(), `PPO-${new Date(now).getFullYear()}-${String(sequence + 10000).padStart(5, '0')}`, command.input, context, sources, now);
+        tx.objectStore(PARTS_PO_STORES.meta).put(sequence, 'sequence');
+      } else if (command.type === 'edit') {
+        if (!command.input) throw new Error('Purchase Order input is required.');
+        if (old!.lines.some((line) => !line.deleted && command.expectedLines?.[line.id] !== line.version)) throw new Error('A Purchase Order line has changed. Refresh and try again.');
+        next = editPoDocument(old!, command.input, context, sources, now);
+      } else if (command.type === 'delete-line') {
+        const line = old!.lines.find((item) => item.id === command.lineId && !item.deleted);
+        if (!line || line.version !== command.expectedLineVersion) throw new Error('This line has changed. Refresh and try again.');
+        if (!command.reason?.trim()) throw new Error('Delete Reason is required.');
+        if (line.source) throw new Error(partsPurchaseOrderHolds.release);
+        if (line.status !== 'Open' || quantity(line.cancelledQty) || quantity(line.closedQty) || quantity(line.receivedQty) || quantity(line.invoicedQty) || line.receiptReferences.length || line.invoiceReferences.length) throw new Error('This line has protected quantity or downstream history.');
+        if (old!.lines.filter((item) => !item.deleted).length <= 1) throw new Error('At least one active line is required.');
+        next = { ...old!, lines: old!.lines.map((item) => item.id === line.id ? { ...item, deleted: true, version: item.version + 1 } : item), version: old!.version + 1, updatedBy: context.userName, updatedAt: now };
+      } else throw new Error('This operation is unavailable.');
+      await applySourceImpacts(tx, context, sources, old, next, command.expectedSources);
       tx.objectStore(PARTS_PO_STORES.documents).put(next);
-      tx.objectStore(PARTS_PO_STORES.audit).put({ id: crypto.randomUUID(), documentId: next.id, action: command.type, actor: context.userName, at: now, before: old, after: next, reason: command.reason } satisfies PartsPurchaseOrderAudit);
-      tx.objectStore(PARTS_PO_STORES.receipts).put({ documentId: next.id }, command.id);
-      await done; window.dispatchEvent(new CustomEvent(PARTS_PO_UPDATED_EVENT)); window.dispatchEvent(new CustomEvent('parts-pr-1:updated')); return next;
-    } catch (error) { try { tx.abort(); } catch { /* settled */ } await done.catch(() => undefined); throw error; }
+      tx.objectStore(PARTS_PO_STORES.audit).put({ id: createPoId(), documentId: next.id, action: command.type, actor: context.userName, at: now, before: old, after: next, reason: command.reason } satisfies PartsPurchaseOrderAudit);
+      tx.objectStore(PARTS_PO_STORES.receipts).put({ documentId: next.id, signature, actorId: context.userId }, command.id);
+      await done;
+      window.dispatchEvent(new CustomEvent(PARTS_PO_UPDATED_EVENT));
+      window.dispatchEvent(new CustomEvent('parts-pr-1:updated'));
+      return next;
+    } catch (error) { try { tx.abort(); } catch { /* Transaction already settled. */ } await done.catch(() => undefined); throw error; }
     finally { db.close(); }
   },
 };

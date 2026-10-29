@@ -1,4 +1,5 @@
 import { getDemoSources } from '../parts-purchase-requisition-1/partsSources';
+import { partsPurchaseOrderDemoPolicy } from './partsPurchaseOrderPolicy';
 import type { LookupOption, PartsPurchaseOrderProduct, PartsPurchaseOrderSources, PartsPurchaseOrderSupplier } from './partsPurchaseOrderDomain';
 
 const options = (values: string[]): LookupOption[] => values.map((value) => ({ value, label: value }));
@@ -32,6 +33,7 @@ export function getPartsPurchaseOrderSources(): PartsPurchaseOrderSources {
   const today = new Date();
   const openPeriod = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   return {
+    policy: { ...partsPurchaseOrderDemoPolicy },
     suppliers,
     products,
     departments: prSources.departments,

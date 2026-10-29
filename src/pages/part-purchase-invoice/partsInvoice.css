@@ -1,0 +1,4 @@
+.parts-invoice-notice { padding: 10px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: var(--font-size-12); }
+.parts-invoice-line-actions { display: flex; align-items: center; gap: 6px; }
+.parts-invoice-picker-state { padding: 12px; color: var(--color-text-muted); }
+.parts-invoice-page .po-create__requisition-option[aria-selected='true'] { background: var(--color-surface-hover); }
