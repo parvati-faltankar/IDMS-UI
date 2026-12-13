@@ -1,4 +1,5 @@
 import type { LanguageDefinition, TranslationDictionary } from './types';
+import { notificationTranslations } from '../features/notifications/translations';
 
 const now = '2026-05-08T00:00:00.000Z';
 
@@ -58,6 +59,7 @@ export const seededLanguages: LanguageDefinition[] = [
 ];
 
 export const seededTranslations: TranslationDictionary = {
+  ...notificationTranslations,
   'common.save': { en: 'Save', hi: 'सहेजें', ar: 'حفظ', ta: 'சேமி', mr: 'जतन करा' },
   'common.cancel': { en: 'Cancel', hi: 'रद्द करें', ar: 'إلغاء', ta: 'ரத்து செய்', mr: 'रद्द करा' },
   'common.delete': { en: 'Delete', hi: 'हटाएं', ar: 'حذف', ta: 'நீக்கு', mr: 'हटवा' },
@@ -121,6 +123,7 @@ export const seededTranslations: TranslationDictionary = {
 
   'module.approvalStudio': { en: 'Approval Studio', hi: 'अप्रूवल स्टूडियो', ar: 'استوديو الموافقات', ta: 'அங்கீகார ஸ்டூடியோ', mr: 'अप्रूवल स्टुडिओ' },
   'module.procurement': { en: 'Procurement', hi: 'प्रोक्योरमेंट', ar: 'المشتريات', ta: 'கொள்முதல்', mr: 'खरेदी' },
+  'module.serviceAutopilot': { en: 'Service Autopilot', hi: 'Service Autopilot', ar: 'Service Autopilot', ta: 'Service Autopilot', mr: 'Service Autopilot' },
   'module.services': { en: 'Services', hi: 'Services', ar: 'Services', ta: 'Services', mr: 'Services' },
   'module.sales': { en: 'Sales', hi: 'सेल्स', ar: 'المبيعات', ta: 'விற்பனை', mr: 'विक्री' },
   'module.workspace': { en: 'Workspace', hi: 'वर्कस्पेस', ar: 'مساحة العمل', ta: 'வேலைப்பகுதி', mr: 'वर्कस्पेस' },

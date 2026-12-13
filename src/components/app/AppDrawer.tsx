@@ -9,6 +9,8 @@ interface AppDrawerProps {
   open: boolean;
   onClose: () => void;
   width?: number;
+  anchor?: 'left' | 'right';
+  restoreFocus?: boolean;
   children: React.ReactNode;
   paperSx?: SxProps<Theme>;
   backdropColor?: string;
@@ -18,16 +20,18 @@ export default function AppDrawer({
   open,
   onClose,
   width = 960,
+  anchor = 'right',
+  restoreFocus = true,
   children,
   paperSx,
   backdropColor = 'rgb(24, 24, 24)',
 }: AppDrawerProps) {
   return (
     <Drawer
-      anchor="right"
+      anchor={anchor}
       open={open}
       onClose={onClose}
-      ModalProps={{ keepMounted: true }}
+      ModalProps={{ keepMounted: true, disableRestoreFocus: !restoreFocus }}
       slotProps={{
         backdrop: {
           sx: [

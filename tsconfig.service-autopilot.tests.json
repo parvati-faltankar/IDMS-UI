@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.service-autopilot.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "files": ["src/features/service-autopilot/foundation.test.tsx", "src/features/service-autopilot/crmWorkspace.test.tsx", "src/features/service-autopilot/CommercialWorkspace.test.tsx", "src/features/service-autopilot/OperationalWorkspace.test.tsx", "src/features/service-autopilot/EngagementWorkspace.test.tsx", "src/features/service-autopilot/AiWorkspace.test.tsx", "src/features/service-autopilot/GrowthWorkspace.test.tsx"]
+}

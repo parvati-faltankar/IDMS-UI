@@ -2,7 +2,9 @@ import { Route } from 'react-router-dom';
 import { paths } from './routeConfig';
 import {
   ApprovalStudioList,
+  ServiceAutopilotPage,
   AppointmentCatalogueView,
+  BookingPage,
   DeliveryList,
   JobCardCatalogueView,
   VehicleInspectionCatalogueView,
@@ -40,6 +42,9 @@ export function renderListRoutes({
 }: ListRouteContext) {
   return (
     <>
+      <Route path={`${paths.serviceAutopilot}/*`} element={<ServiceAutopilotPage />} />
+      <Route path={paths.bookingList} element={<BookingPage />} />
+      <Route path={paths.bookingCreate} element={<BookingPage />} />
       <Route path={paths.partsPurchaseRequisitionList} element={<PartsCataloguePage />} />
       <Route path={paths.partsPurchaseOrderList} element={<PartsPurchaseOrderCataloguePage />} />
       <Route path={paths.partsPurchaseReceiptList} element={<PartsPurchaseReceiptCataloguePage />} />

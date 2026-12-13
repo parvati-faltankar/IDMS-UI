@@ -65,7 +65,6 @@ export default function AppDialog({
     <Dialog
       open={open}
       onClose={handleDialogClose}
-      disableEscapeKeyDown={disableEscapeClose}
       fullWidth
       maxWidth={false}
       aria-labelledby={titleId}

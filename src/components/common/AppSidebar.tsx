@@ -2,11 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronRight, FileText, Search, Star, X } from 'lucide-react';
 import { cn } from '../../utils/classNames';
-import { navigateToHash, type FlyoutGroupItem, type Level1Item, type Level3Item, type SidebarComponentProps } from './appShellShared';
+import { navigateToHash, withServiceAutopilotNavigation, type FlyoutGroupItem, type Level1Item, type Level3Item, type SidebarComponentProps } from './appShellShared';
 import { usePublishedMenu } from '../../hooks/usePublishedMenu';
 import { navigationItemTranslationKeys, navigationSectionTranslationKeys, useLocalization } from '../../localization';
 import { loadSidebarRecentDocuments, recordSidebarRecentDocument, removeSidebarRecentDocument, SIDEBAR_RECENT_DOCUMENTS_UPDATED, type SidebarRecentDocument } from '../../utils/sidebarRecentDocuments';
 import { loadSidebarFavoriteItems, SIDEBAR_FAVORITE_ITEMS_UPDATED, toggleSidebarFavoriteItem, type SidebarFavoriteItem } from '../../utils/sidebarFavoriteItems';
+
+// Sections temporarily hidden from the sidebar (routes remain registered).
+const HIDDEN_SIDEBAR_SECTIONS = new Set(['UI Studio', 'Approval Studio']);
 
 const COLLAPSED_FLYOUT_WIDTH = '16rem';
 const COLLAPSED_FLYOUT_GAP = 8;
@@ -35,7 +38,11 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
   onCloseMobile,
 }) => {
   const { t } = useLocalization();
-  const currentMenuStructure = usePublishedMenu();
+  const publishedMenu = usePublishedMenu();
+  const currentMenuStructure = useMemo(
+    () => withServiceAutopilotNavigation(publishedMenu).filter((section) => !HIDDEN_SIDEBAR_SECTIONS.has(section.label)),
+    [publishedMenu]
+  );
   const flyoutRef = useRef<HTMLDivElement | null>(null);
   const level1ButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const lastFlyoutTriggerLabelRef = useRef<string | null>(null);
@@ -48,22 +55,27 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
     activeLeaf === 'sale-allocation' ||
     activeLeaf === 'sale-invoice' ||
     activeLeaf === 'delivery';
+  const isAutopilotLeaf = activeLeaf?.startsWith('service-autopilot') ?? false;
   const isServicesLeaf = activeLeaf === 'job-card' || activeLeaf === 'appointment' || activeLeaf === 'vehicle-inspection';
   const [expandedLevel1, setExpandedLevel1] = useState<Record<string, boolean>>({
+    Vehicle: activeLeaf === 'booking',
     'UI Studio': activeLeaf === 'ui-studio',
     'Approval Studio': activeLeaf === 'approval-studio',
-    Procurement: !isSalesLeaf && !isServicesLeaf,
+    Procurement: !isSalesLeaf && !isServicesLeaf && !isAutopilotLeaf,
     Sales: isSalesLeaf,
     Inventory: false,
     Services: isServicesLeaf,
+    'Service Autopilot': isAutopilotLeaf,
   });
   const [expandedLevel2, setExpandedLevel2] = useState<Record<string, boolean>>({
+    Vehicle_Sales: activeLeaf === 'booking',
     'UI Studio_Pages': activeLeaf === 'ui-studio',
     'Approval Studio_Pages': activeLeaf === 'approval-studio',
-    Procurement_Pages: !isSalesLeaf && !isServicesLeaf,
+    Procurement_Pages: !isSalesLeaf && !isServicesLeaf && !isAutopilotLeaf,
     Sales_Pages: isSalesLeaf,
     Inventory_Pages: false,
     Services_Pages: isServicesLeaf,
+    'Service Autopilot_Pages': isAutopilotLeaf,
   });
   const [navigationSearchQuery, setNavigationSearchQuery] = useState('');
   const [recentDocuments, setRecentDocuments] = useState<SidebarRecentDocument[]>(() => loadSidebarRecentDocuments());
@@ -141,6 +153,13 @@ const AppSidebar: React.FC<SidebarComponentProps> = ({
       level1.level2.some((level2) => level2.hideLabel && level2.level3?.some((level3) => level3.key === activeLeaf))
     )?.label ?? matchingSections[0]?.label ?? null;
   }, [activeLeaf, currentMenuStructure]);
+
+  useEffect(() => {
+    if (activeLevel1Label && isAutopilotLeaf) {
+      setExpandedLevel1(previous => ({ ...previous, [activeLevel1Label]: true }));
+      setExpandedLevel2(previous => ({ ...previous, [`${activeLevel1Label}_Pages`]: true }));
+    }
+  }, [activeLevel1Label, activeLeaf, isAutopilotLeaf]);
 
   const matchesSearch = (values: Array<string | undefined>) => values.some((value) => value?.toLowerCase().includes(normalizedSearchQuery));
 

@@ -1,5 +1,7 @@
 import { lazy } from 'react';
 
+export const ServiceAutopilotPage = lazy(() => import('../features/service-autopilot/ServiceAutopilotPage'));
+
 export const BusinessSettings = lazy(() => import('../pages/profile/BusinessSettings'));
 export const LanguageBuilder = lazy(() => import('../pages/profile/LanguageBuilder'));
 export const ApprovalStudioList = lazy(() => import('../pages/approval-studio/ApprovalStudioList'));
@@ -21,6 +23,7 @@ export const PartsPurchaseReceiptDocumentPage = lazy(() => import('../pages/part
 export const CreateJobCard = lazy(() => import('../pages/job-card/CreateJobCard'));
 export const CreateVehicleInspection = lazy(() => import('../pages/vehicle-inspection/CreateVehicleInspection'));
 export const AppointmentCatalogueView = lazy(() => import('../pages/appointment/AppointmentCatalogueView'));
+export const BookingPage = lazy(() => import('../pages/booking/BookingPage'));
 export const CreateSaleAllocation = lazy(() => import('../pages/sale-allocation/CreateSaleAllocation'));
 export const CreateSaleAllocationRequisition = lazy(() => import('../pages/sale-allocation-requisition/CreateSaleAllocationRequisition'));
 export const CreateSaleInvoice = lazy(() => import('../pages/sale-invoice/CreateSaleInvoice'));

@@ -1,6 +1,6 @@
 # Main Header Functional Requirement Document
 
-**Version:** 1.1  
+**Version:** 1.2
 **Document Type:** Functional Requirement Document  
 **Scope:** Main application header only  
 **Audience:** Product, UX, Engineering, QA, and Implementation Review  
@@ -33,7 +33,7 @@ This FRD shall not define sidebar hierarchy, navigation menu item inventory, pag
 | Global search panel | Yes | Header-triggered document, module, and insight discovery | Search ranking algorithm internals |
 | Voice panel | Yes | Header-triggered speech command feedback | Speech model internals |
 | Profile dropdown | Yes | Account, language, appearance, and utility actions | Full destination page requirements |
-| Notification entry point | Yes | Alert visibility and route entry | Notification centre page design |
+| Notification drawer | Yes | Scoped inbox, details and inbox actions | Business workflow execution; see [drawer contract](notification-drawer.md) |
 | Mobile More launcher | Yes | Mobile header-owned action grid | Sidebar menu hierarchy and full module inventory |
 | Sidebar / navigation menu | No | Not part of the main header FRD | All menu item details |
 
@@ -51,7 +51,7 @@ The header shall consume the following data. If a value is unavailable, the fall
 | `user.profileImageUrl` | No | Authenticated user profile | HTTPS image URL or data URL | Use initials when missing or image load fails | HDR-COND-001 |
 | `user.roleTitle` | No | Authenticated user profile | 1-60 visible characters | Hide role text when unavailable | HDR-COND-002 |
 | `notifications.unreadCount` | No | Notification service | Integer `0` or greater | Hide badge when value is `0`, `null`, or unavailable | HDR-COND-003 |
-| `notifications.destinationRoute` | Required when notification entry is visible | App route registry | Valid in-app route string | Hide notification entry when route is missing | HDR-NOTIF-001 |
+| `notifications.drawer` | Required in the application shell | Notification provider | Global drawer callback and scoped adapter | Show retryable inbox error when unavailable; retain current page | HDR-NOTIF-001 |
 | `activeModule.label` | Yes | App shell route context | 1-24 visible characters | Display `Workspace` when route is unmapped | HDR-BASE-003 |
 | `brand.logo` | Yes | Theme or tenant config | Image asset or data URL | Display default product logo when tenant logo is unavailable | HDR-BASE-002 |
 | `language.selectedCode` | Yes | Localization state | Enabled language code | Use configured default language | HDR-PROF-003 |
@@ -69,7 +69,7 @@ The header shall consume the following data. If a value is unavailable, the fall
 | HDR-BASE-003 | The system shall display the active module label beside the brand logo on desktop and tablet widths from `768px` through `1024px`. | BO-01 | Pass when the label matches route context; fail when the label is stale after route change. |
 | HDR-BASE-004 | The system shall provide one global search icon entry point in the header. | BO-02 | Pass when users can focus search from the header and open the search panel; fail when search cannot receive focus. |
 | HDR-BASE-005 | The system shall provide one profile trigger in the header. | BO-03 | Pass when selecting the avatar/name trigger opens the profile dropdown; fail when it does not open. |
-| HDR-BASE-006 | The system shall provide one notification entry point in the desktop, tablet, and mobile header bars when `notifications.destinationRoute` exists. | BO-04 | Pass when the notification control is visible on desktop, tablet, and mobile header bars for valid destination data; fail when it is visible without destination data. |
+| HDR-BASE-006 | The system shall provide one notification entry point in the desktop, tablet, and mobile header bars with the application notification provider. | BO-04 | Pass when the notification control is visible on desktop, tablet, and mobile header bars and opens the notification drawer without a route change. |
 | HDR-BASE-007 | The system shall provide one mobile More launcher entry point at `<=640px`. | BO-05 | Pass when the nine-dot trigger opens the mobile More launcher at `<=640px`; fail when it opens the desktop sidebar behavior at mobile width. |
 | HDR-BASE-008 | The system shall provide voice command entry on desktop and tablet widths from `768px` through `1024px` when the browser exposes speech recognition support. | BO-06 | Pass when supported browsers show and activate voice command; fail when unsupported browsers show an unusable active control. |
 
@@ -174,7 +174,7 @@ Mobile More launcher
 | HDR-SRCH-003 | Global search panel | Selecting a search result shall navigate to the result route and close the panel. | BO-02 | Pass when route changes and panel closes. |
 | HDR-VOICE-001 | Voice panel | Activating voice command shall show listening, processing, success, error, or unsupported state. | BO-06 | Pass when each state renders with distinct text and visual state. |
 | HDR-VOICE-002 | Voice panel | Selecting a voice suggestion shall navigate to the suggestion route and close the panel. | BO-06 | Pass when route changes and panel closes. |
-| HDR-NOTIF-001 | Notification entry | Selecting the notification control shall route to `notifications.destinationRoute`. | BO-04 | Pass when the route changes to the supplied destination. |
+| HDR-NOTIF-001 | Notification entry | Selecting the notification control shall open the global notification drawer without changing the current route. | BO-04 | Pass when the drawer opens and the underlying page and route are preserved. |
 | HDR-PROF-001 | Profile dropdown | Selecting profile trigger shall open a menu with account and utility actions authorized for the user. | BO-03 | Pass when menu opens and authorized actions are keyboard reachable. |
 | HDR-PROF-002 | Profile dropdown | Selecting outside the dropdown or pressing Escape shall close the dropdown. | BO-03 | Pass when both close paths work. |
 | HDR-PROF-003 | Profile dropdown | Selecting a language shall update `language.selectedCode` and mark the selected language. | BO-03 | Pass when selected language state updates and selected item is indicated. |
@@ -301,7 +301,7 @@ flowchart TD
   B -->|No| D["System hides badge"]
   C --> E["User selects notification control"]
   D --> E
-  E --> F["System routes to notification destination"]
+  E --> F["System opens notification drawer; current route stays unchanged"]
 ```
 
 ### 10.4 Voice Command Flow
@@ -357,7 +357,7 @@ flowchart TD
 
 ## 12. Current Implementation Notes
 
-The current codebase contains a shared header implementation in `src/components/common/AppTopHeader.tsx` and shared styling in `src/styles/excellon-brand-guidelines.css`. Some visible values in the implementation are mocked or hardcoded, including example user initials, user display text, and notification count. This FRD defines the target product behavior and shall not treat mocked values as final business rules.
+The current codebase contains a shared header implementation in `src/components/common/AppTopHeader.tsx` and shared styling in `src/styles/excellon-brand-guidelines.css`. Some visible values in the implementation are mocked or hardcoded, including example user initials and user display text. Notification counts now come from a scoped demo adapter, not a live notification service. This FRD defines the target product behavior and shall not treat mocked values as final business rules.
 
 The current mobile More launcher is a header-owned surface. Its tile labels and utility actions are sourced from existing routes and shell callbacks. This FRD shall not list or govern the full navigation menu hierarchy.
 
@@ -399,7 +399,7 @@ This section supersedes any earlier requirement text that conflicts with it. The
 |---|---|---|
 | Persistent header shell, brand logo, module label, search icon entry, voice entry, notification entry, profile trigger | Partial | Current header exists; some values are mocked or hardcoded. |
 | Dynamic profile image, initials fallback, role fallback | Target | Current visible initials/user text shall not be treated as final data integration. |
-| Dynamic notification count, no-badge state, `99+` cap | Target | Current badge value shall not be treated as final notification behavior. |
+| Dynamic notification count, no-badge state, `99+` cap | Implemented with demo adapter | Counts derive from scoped delivered groups; production events remain unconnected. |
 | Mobile More launcher without notification icon and user detail card | Implemented | Launcher header shall contain Back and More title only. |
 | Three-column mobile launcher tile grid | Implemented | Applies to launcher groups with three or more tiles. |
 | Exact tablet behavior at `1024px`, `768px`, and `641px` | Target | This FRD defines deterministic tablet behavior for implementation and QA. |
@@ -416,7 +416,7 @@ This section supersedes any earlier requirement text that conflicts with it. The
 | ACT-005 | Global search | Desktop and tablet | Focus or type in search field | Open global search panel. | Escape closes panel and returns focus to search. | BO-02 |
 | ACT-006 | Mobile search icon entry | Mobile | Select search control | Open global search panel or mobile search overlay using the same search data source. | Escape or Back closes search and returns focus to search trigger. | BO-02 |
 | ACT-007 | Voice command | Desktop and tablet `768px-1024px` and `>=1025px` | Select microphone | Start speech recognition when supported; show unsupported state when not supported. | Escape closes voice panel and returns focus to microphone. | BO-06 |
-| ACT-008 | Notification | All viewports where visible | Select bell | Route to `notifications.destinationRoute`. | If a panel opens, Escape closes it and returns focus to bell. | BO-04 |
+| ACT-008 | Notification | All viewports where visible | Select bell | Open the global notification drawer without routing. | If a panel opens, Escape closes it and returns focus to bell. | BO-04 |
 | ACT-009 | Profile trigger | All | Select avatar/profile trigger | Open profile dropdown. | Escape or outside click closes dropdown and returns focus to trigger. | BO-03 |
 | ACT-010 | Language item | Profile dropdown | Select language | Update `language.selectedCode` and mark selected language. | Dropdown closes after selection. | BO-03 |
 | ACT-011 | Theme item | Profile dropdown | Select theme | Update `theme.selectedKey` and keep current route. | Dropdown closes after selection. | BO-03 |
@@ -478,3 +478,8 @@ This section supersedes any earlier requirement text that conflicts with it. The
 | HDR-MOB-009 | Mobile header shall use an icon-only search trigger and shall not display an inline search bar while the search surface is closed. | BO-05 | Pass when only a search icon is visible immediately before the notification icon in the closed mobile header. |
 | HDR-MOB-010 | Selecting the mobile search icon shall open the existing global search behavior without changing search result logic, recent searches, shortcuts, scope handling, or result routing. | BO-02 | Pass when mobile search returns the same results and route behavior as desktop search for the same query. |
 | HDR-MOB-011 | Mobile More trigger shall use the same nine-dot visual icon family as the desktop menu trigger while retaining mobile launcher behavior at `<=640px`. | BO-05 | Pass when the mobile closed trigger uses the nine-dot icon and opens the mobile More launcher. |
+
+
+## Notification drawer implementation contract (v1.2)
+
+The bell opens the drawer defined in [notification-drawer.md](notification-drawer.md). This supersedes earlier route-entry assumptions. Categories, ranking, inbox actions, critical protection, demo scope, persistence, navigation safeguards and manual QA are specified there. Reading, saving, snoozing or archiving never changes a transaction or resolves source work.

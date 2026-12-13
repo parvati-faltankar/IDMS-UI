@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "strict": true, "skipLibCheck": false },
+  "files": ["src/features/service-autopilot/standalone.tsx"],
+  "include": [],
+  "exclude": []
+}

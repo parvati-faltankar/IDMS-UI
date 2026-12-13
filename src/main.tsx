@@ -8,6 +8,7 @@ import { MenuBuilderProvider } from './theme/MenuBuilderContext.tsx'
 import { initializeTheme } from './theme/themeRegistry.ts'
 import { initializeMenuBuilder } from './utils/menuInitialization.ts'
 import { LocalizationProvider } from './localization'
+import { NotificationProvider } from './features/notifications/NotificationProvider'
 
 initializeTheme()
 initializeMenuBuilder()
@@ -18,7 +19,9 @@ createRoot(document.getElementById('root')!).render(
       <LocalizationProvider>
         <ThemeProvider>
           <MenuBuilderProvider>
-            <App />
+            <NotificationProvider>
+              <App />
+            </NotificationProvider>
           </MenuBuilderProvider>
         </ThemeProvider>
       </LocalizationProvider>

@@ -15282,7 +15282,7 @@ button.alert-chip:focus-visible {
 
 .app-topbar__voice-orb {
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: center;
   width: 34px;
   height: 34px;
@@ -15333,7 +15333,7 @@ button.alert-chip:focus-visible {
 .app-topbar__voice-wave {
   position: relative;
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: center;
   gap: 6px;
   width: min(260px, 70vw);

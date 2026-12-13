@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Isolated Service Autopilot artifacts
+/packages/service-autopilot-contracts/dist/

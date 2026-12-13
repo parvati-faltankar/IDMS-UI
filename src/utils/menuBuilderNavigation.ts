@@ -69,6 +69,12 @@ const canonicalMenuItemKeys = new Set(
 );
 
 export const defaultMenuItemRouteByKey: Record<string, string> = {
+  'service-autopilot': paths.serviceAutopilot,
+  'service-autopilot-opportunities': '/service-autopilot/opportunities',
+  'service-autopilot-customers': '/service-autopilot/customers',
+  'service-autopilot-calendar': '/service-autopilot/calendar',
+  'service-autopilot-growth': '/service-autopilot/growth',
+  'service-autopilot-settings': '/service-autopilot/integration',
   'approval-studio': paths.approvalStudioList,
   'purchase-requisition': paths.purchaseRequisitionList,
   'part-purchase-requisition-1': paths.partsPurchaseRequisitionList,
@@ -76,6 +82,7 @@ export const defaultMenuItemRouteByKey: Record<string, string> = {
   'part-purchase-receipt': paths.partsPurchaseReceiptList,
   'job-card': paths.jobCardList,
   appointment: paths.appointmentList,
+  booking: paths.bookingList,
   'vehicle-inspection': paths.vehicleInspectionList,
   'purchase-order': paths.purchaseOrderList,
   'purchase-receipt': paths.purchaseReceiptList,

@@ -165,3 +165,15 @@ Rules:
 - Does not render a global header, sidebar, HelpDrawer, or CommandPalette — those are owned by AdminShell.
 - Use `density="compact"` only when maximum vertical real estate is required.
 
+
+## NotificationDrawer
+
+Purpose: Global header inbox with details, filters, snoozes and preferences inside one modal host. See [notification-drawer.md](notification-drawer.md).
+
+- Mount one NotificationProvider above routed pages, under localization and theme providers. Pages must not instantiate additional notification drawers.
+- Compose AppDrawer directly at 520px, full viewport width at <=640px, with RTL anchoring. Existing AppDrawer defaults remain unchanged.
+- Inbox operations never mutate source documents or imply approval, posting, payment or resolution.
+- Keep read watermark, saved, snoozed, archived and source status independent. Protect unresolved critical alerts from suppression.
+- Use revision-checked adapter operations, scoped persistence and explicit demo labels until an authoritative backend is available.
+- Use EmptyStateGuide for empty lists, dedicated skeleton/error states, existing FormControls and ConfirmationDialog.
+- Preserve existing navigation guards. Source destinations must resolve to existing records/routes; unsupported destinations show an explanation.

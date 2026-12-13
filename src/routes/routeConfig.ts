@@ -1,4 +1,5 @@
 export const paths = {
+  serviceAutopilot: '/service-autopilot',
   home: '/purchase-requisition',
   uiStudioRoot: '/ui-studio',
   uiStudioWildcard: '/ui-studio/*',
@@ -27,6 +28,8 @@ export const paths = {
   vehicleInspectionList: '/vehicle-inspection',
   vehicleInspectionCreate: '/vehicle-inspection/new',
   appointmentList: '/appointment',
+  bookingList: '/booking',
+  bookingCreate: '/booking/new',
   purchaseOrderList: '/purchase-order',
   purchaseOrderCreate: '/purchase-order/new',
   purchaseReceiptList: '/purchasereceiptlist',

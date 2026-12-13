@@ -1,0 +1,41 @@
+import type { Express,Request } from 'express';
+import { z } from 'zod';
+import { API_BASE } from '@service-autopilot/contracts';
+import * as V from '../domain/validation.js';
+import * as CV from '../domain/commercialValidation.js';
+import type { CommercialCoordinator } from '../services/commercialCoordinator.js';
+import type { CrmService } from '../services/crmService.js';
+import { EngagementService } from '../services/engagementService.js';
+
+export function registerCommercialRoutes(app:Express,coordinator:CommercialCoordinator,service:CrmService):void{
+  const repo=coordinator.repository;const core=coordinator.core;const clock=coordinator.clock;
+  const json=(req:Request):unknown=>{if(!req.is('application/json'))throw new V.DomainError(415,'UNSUPPORTED_MEDIA_TYPE','Use application/json.');return req.body;};
+  const pathId=(req:Request)=>V.validate(V.id,req.params.id);
+  const drain=(limit=100)=>{let processed=0;for(const id of repo.queued(limit)){service.reevaluateVehicle(id);repo.dequeue(id);processed++;}return{processed,remaining:Number(core.db.prepare('SELECT count(*) AS n FROM reevaluation_queue WHERE dealer_id=? AND outlet_id=?').get(core.scope.dealerId,core.scope.outletId)?.n??0),businessDate:clock.today()};};
+  const listQuery=V.customerQuery.extend({customerId:V.id.optional(),vehicleId:V.id.optional(),partId:V.id.optional()});
+  app.get(`${API_BASE}/contract-products`,(req,res)=>res.json(repo.productPage(V.validate(V.customerQuery,req.query))));
+  app.get(`${API_BASE}/customer-contracts`,(req,res)=>{const {customerId,vehicleId,partId,...q}=V.validate(listQuery,req.query);if(partId)throw new V.DomainError(400,'INVALID_FILTER','partId is not a contract filter.');res.json(repo.list('customer_contracts',CV.contractSchema,q,customerId,vehicleId));});
+  app.get(`${API_BASE}/future-advice`,(req,res)=>{const {customerId,vehicleId,partId,...q}=V.validate(listQuery,req.query);if(partId)throw new V.DomainError(400,'INVALID_FILTER','Use vehicle/customer filters.');res.json(repo.list('future_advice',CV.adviceSchema,q,customerId,vehicleId));});
+  app.get(`${API_BASE}/parts`,(req,res)=>res.json(repo.list('parts_master',CV.partSchema,V.validate(V.customerQuery,req.query))));
+  app.get(`${API_BASE}/parts-availability`,(req,res)=>{const {customerId,vehicleId,partId,...q}=V.validate(listQuery,req.query);if(customerId||vehicleId)throw new V.DomainError(400,'INVALID_FILTER','Stock uses a partId and the configured outlet.');res.json(repo.list('parts_stock',CV.stockSchema,q,undefined,undefined,partId));});
+  app.get(`${API_BASE}/complaints`,(req,res)=>{const {customerId,vehicleId,partId,...q}=V.validate(listQuery,req.query);if(partId)throw new V.DomainError(400,'INVALID_FILTER','Use customer/vehicle filters.');res.json(repo.list('complaints',CV.complaintSchema,q,customerId,vehicleId));});
+  app.get(`${API_BASE}/relationship-signals`,(req,res)=>{const {customerId,vehicleId,partId,...q}=V.validate(listQuery,req.query);if(vehicleId||partId||q.q)throw new V.DomainError(400,'INVALID_FILTER','Relationship signals use customerId and pagination.');res.json(repo.signalsPage(q,customerId));});
+  app.get(`${API_BASE}/customer-summaries`,(req,res)=>{const {priorityBand,...q}=V.validate(V.customerQuery.extend({priorityBand:z.coerce.number().int().min(1).max(6).optional()}),req.query);res.json(repo.summaries(q,priorityBand));});
+  app.get(`${API_BASE}/customers/:id/commercial-context`,(req,res)=>res.json(repo.detail(pathId(req))));
+  app.post(`${API_BASE}/contract-products`,(req,res)=>{const value=V.validate(CV.productSchema,json(req));res.status(201).json(core.transaction(()=>{const saved=repo.saveProduct(value);core.db.prepare("INSERT INTO reevaluation_queue SELECT dealer_id,outlet_id,id,'product_version_changed',? FROM vehicles WHERE dealer_id=? AND outlet_id=? AND oem_id=? ON CONFLICT(dealer_id,outlet_id,vehicle_id) DO UPDATE SET reason=excluded.reason,created_at=excluded.created_at").run(clock.now(),core.scope.dealerId,core.scope.outletId,value.oemId);return{record:saved,reevaluation:drain()};}));});
+  app.put(`${API_BASE}/customer-contracts/:id`,(req,res)=>{const value=V.validate(CV.contractSchema,json(req));if(value.id!==pathId(req))throw new V.DomainError(400,'ID_MISMATCH','Path and payload IDs must match.');res.json(core.transaction(()=>{const saved=repo.saveContract(value);repo.enqueueVehicle(saved.vehicleId,'contract_changed',clock);return{record:saved,reevaluation:drain()};}));});
+  app.put(`${API_BASE}/coverage-checks/:id`,(req,res)=>{const value=V.validate(CV.coverageCheckSchema,json(req));if(value.id!==pathId(req))throw new V.DomainError(400,'ID_MISMATCH','Path and payload IDs must match.');res.json(core.transaction(()=>{const saved=repo.saveCoverageCheck(value);repo.enqueueVehicle(saved.vehicleId,'coverage_evidence_changed',clock);return{record:saved,reevaluation:drain()};}));});
+  app.put(`${API_BASE}/future-advice/:id`,(req,res)=>{const value=V.validate(CV.adviceSchema,json(req));if(value.id!==pathId(req))throw new V.DomainError(400,'ID_MISMATCH','Path and payload IDs must match.');res.json(core.transaction(()=>{const saved=repo.saveAdvice(value);repo.enqueueVehicle(saved.vehicleId,'advice_changed',clock);return{record:saved,reevaluation:drain()};}));});
+  app.put(`${API_BASE}/parts/:id`,(req,res)=>{const value=V.validate(CV.partSchema,json(req));if(value.id!==pathId(req))throw new V.DomainError(400,'ID_MISMATCH','Path and payload IDs must match.');res.json(core.transaction(()=>{const saved=repo.savePart(value);repo.enqueuePart(saved.id,clock);return{record:saved,reevaluation:drain()};}));});
+  app.put(`${API_BASE}/parts-availability/:id`,(req,res)=>{const value=V.validate(CV.stockSchema,json(req));if(value.id!==pathId(req))throw new V.DomainError(400,'ID_MISMATCH','Path and payload IDs must match.');res.json(core.transaction(()=>{const saved=repo.saveStock(value);repo.enqueuePart(saved.partId,clock);return{record:saved,reevaluation:drain()};}));});
+  app.put(`${API_BASE}/complaints/:id`,(req,res)=>{const value=V.validate(CV.complaintSchema,json(req));if(value.id!==pathId(req))throw new V.DomainError(400,'ID_MISMATCH','Path and payload IDs must match.');res.json(core.transaction(()=>{const saved=repo.saveComplaint(value);repo.enqueueCustomer(saved.customerId,'complaint_changed',clock);const result=drain();coordinator.reevaluateCustomer(saved.customerId);return{record:saved,reevaluation:result};}));});
+  // Legacy URL accepts the same reviewed command; bare lifecycle writes can no longer bypass P04 controls.
+  app.post(`${API_BASE}/opportunities/:id/dispositions`,(req,res)=>{
+    const input=json(req);const id=pathId(req);
+    if(!input||typeof input!=='object'||!('dispositions'in input)||!Array.isArray(input.dispositions)||!input.dispositions.some((d:unknown)=>d&&typeof d==='object'&&'opportunityId'in d&&d.opportunityId===id))throw new V.DomainError(400,'REVIEWED_ENGAGEMENT_REQUIRED','Submit a reviewed engagement containing this opportunity. Bare dispositions and conversational completion are unsupported.');
+    res.status(201).json(new EngagementService(core,clock).save(input));
+  });
+  app.post(`${API_BASE}/vehicles/:id/commercial/evaluate`,(req,res)=>{V.validate(z.strictObject({}),json(req));const id=pathId(req);service.reevaluateVehicle(id);res.json(core.opportunities(V.opportunityQuery.parse({vehicleId:id,pageSize:100})));});
+  app.post(`${API_BASE}/maintenance/reevaluate`,(req,res)=>{const value=V.validate(z.strictObject({limit:z.number().int().min(1).max(100).default(100)}),json(req));res.json(core.transaction(()=>drain(value.limit)));});
+  app.post(`${API_BASE}/maintenance/enqueue-business-date`,(req,res)=>{V.validate(z.strictObject({}),json(req));core.db.prepare("INSERT INTO reevaluation_queue SELECT dealer_id,outlet_id,id,'business_date_changed',? FROM vehicles WHERE dealer_id=? AND outlet_id=? ON CONFLICT(dealer_id,outlet_id,vehicle_id) DO UPDATE SET reason=excluded.reason,created_at=excluded.created_at").run(clock.now(),core.scope.dealerId,core.scope.outletId);res.json({queued:Number(core.db.prepare('SELECT count(*) AS n FROM reevaluation_queue WHERE dealer_id=? AND outlet_id=?').get(core.scope.dealerId,core.scope.outletId)?.n??0),businessDate:clock.today()});});
+}

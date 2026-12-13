@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-dist/
+var/*
+!var/.gitkeep
+.env
+.env.*
+!.env.example

@@ -4,6 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "service-autopilot:dev": "vite --config vite.service-autopilot.config.ts",
+    "service-autopilot:typecheck": "tsc -p tsconfig.service-autopilot.json && tsc -p tsconfig.service-autopilot.config.json && tsc -p tsconfig.service-autopilot.tests.json",
+    "service-autopilot:build": "npm run service-autopilot:typecheck && vite build --config vite.service-autopilot.config.ts",
+    "service-autopilot:test": "vitest run --config vite.service-autopilot.config.ts",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",

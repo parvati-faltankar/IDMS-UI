@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": { "strict": true, "skipLibCheck": false },
+  "include": ["vite.service-autopilot.config.ts"]
+}

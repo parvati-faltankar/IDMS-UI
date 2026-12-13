@@ -20,6 +20,8 @@ import { confirmPartsPurchaseOrderNavigation } from '../../pages/part-purchase-o
 import { confirmReceiptNavigation } from '../../pages/part-purchase-receipt/partsReceiptNavigation';
 
 export type ActiveLeaf =
+  | 'service-autopilot'
+  | `service-autopilot-${'opportunities' | 'customers' | 'calendar' | 'growth' | 'settings'}`
   | 'approval-studio'
   | 'ui-studio'
   | 'purchase-requisition'
@@ -31,6 +33,7 @@ export type ActiveLeaf =
   | 'purchase-invoice'
   | 'job-card'
   | 'appointment'
+  | 'booking'
   | 'vehicle-inspection'
   | 'sale-order'
   | 'sale-order-v2'
@@ -136,7 +139,28 @@ export interface BrowserSpeechRecognition {
 
 export type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
+export const serviceAutopilotModule: Level1Item = {
+  label: 'Service Autopilot', icon: ClipboardCheck,
+  level2: [{ label: 'Pages', hideLabel: true, level3: [
+    { key: 'service-autopilot', label: 'Today', route: '/service-autopilot', icon: ClipboardCheck },
+    { key: 'service-autopilot-opportunities', label: 'Opportunities', route: '/service-autopilot/opportunities', icon: ClipboardList },
+    { key: 'service-autopilot-customers', label: 'Customers', route: '/service-autopilot/customers', icon: CarFront },
+    { key: 'service-autopilot-calendar', label: 'Calendar / My Tasks', route: '/service-autopilot/calendar', icon: CalendarDays },
+    { key: 'service-autopilot-growth', label: 'Growth Intelligence', route: '/service-autopilot/growth', icon: FolderKanban },
+    { key: 'service-autopilot-settings', label: 'Settings & Integration', route: '/service-autopilot/integration', icon: FileCheck2 },
+  ] }],
+};
+
+// Render-only compatibility for previously published menus. Never writes preferences.
+export function withServiceAutopilotNavigation(menu: Level1Item[]): Level1Item[] {
+  const sections = menu.map(section => section.label === 'Services' ? {
+    ...section, level2: section.level2.map(group => ({ ...group, level3: group.level3?.filter(item => item.key !== 'service-autopilot') })),
+  } : section);
+  return sections.some(section => section.label === serviceAutopilotModule.label) ? sections : [...sections, serviceAutopilotModule];
+}
+
 export const menuStructure: Level1Item[] = [
+  serviceAutopilotModule,
   {
     label: 'UI Studio',
     icon: FolderKanban,
@@ -183,6 +207,12 @@ export const menuStructure: Level1Item[] = [
           { key: 'purchase-order', label: 'Purchase Order', icon: ShoppingCart },
         ],
       },
+      {
+        label: 'Sales',
+        level3: [
+          { key: 'booking', label: 'Booking', icon: CalendarDays, route: '/booking' },
+        ],
+      },
     ],
     flyoutGroups: [
       {
@@ -191,6 +221,14 @@ export const menuStructure: Level1Item[] = [
         icon: ClipboardList,
         items: [
           { key: 'purchase-order', label: 'Purchase Order', icon: ShoppingCart },
+        ],
+      },
+      {
+        key: 'vehicle-sales',
+        label: 'Sales',
+        icon: ShoppingBag,
+        items: [
+          { key: 'booking', label: 'Booking', icon: CalendarDays, route: '/booking' },
         ],
       },
     ],
@@ -355,8 +393,9 @@ export const menuStructure: Level1Item[] = [
 ];
 
 export function navigateToHash(hash: string) {
-  if (!confirmPartsNavigation() || !confirmPartsPurchaseOrderNavigation() || !confirmReceiptNavigation()) return;
+  if (!confirmPartsNavigation() || !confirmPartsPurchaseOrderNavigation() || !confirmReceiptNavigation()) return false;
   window.location.assign(`${window.location.pathname}${window.location.search}${hash}`);
+  return true;
 }
 
 export function getSpeechRecognitionConstructor(): BrowserSpeechRecognitionConstructor | undefined {

@@ -1,3 +1,4 @@
+import {abortVoiceRecognition,isCurrentVoiceRecognition,currentVoiceOwner,registerVoiceYield,subscribeVoiceOwner} from './voiceInputOwnership';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -56,6 +57,7 @@ import { cn } from '../../utils/classNames';
 import { useLocalization } from '../../localization';
 import { paths } from '../../routes/routeConfig';
 import GlobalSearchPanel from './GlobalSearchPanel';
+import { useNotifications } from '../../features/notifications/context';
 import HeaderSettingsDialog from './HeaderSettingsDialog';
 import ProfilePanel, { type ProfilePanelAction, type ProfilePanelWorkspaceItem } from './ProfilePanel';
 import { HelpDrawer } from '../../experience/components/HelpDrawer';
@@ -101,7 +103,9 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
   const [helpTopicId, setHelpTopicId] = useState('admin-dashboard');
   const [isHelpDrawerOpen, setIsHelpDrawerOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const notificationCount = 3;
+  const notifications = useNotifications();
+  const notificationIsOpen = notifications?.open ?? false;
+  const notificationCount = notifications?.counts?.unread ?? null;
   const profileIdentity = {
     initials: 'AK',
     name: 'Alex Kumar',
@@ -115,8 +119,11 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
   const globalSearchRef = useRef<HTMLDivElement | null>(null);
   const globalSearchInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  // Resolves when the last started recognition has fully ended, so another feature can safely open the microphone.
+  const recognitionEndedRef = useRef<{ promise: Promise<void>; done: () => void } | null>(null);
   const voiceModeRef = useRef<VoiceMode>('direct');
   const voiceTimeoutRef = useRef<number | null>(null);
+  const voiceWakeTimeoutRef = useRef<number | null>(null);
   const voiceStateRef = useRef<VoiceState>('idle');
   const voiceCommandHandledRef = useRef(false);
   const wakeListenerEnabledRef = useRef(false);
@@ -339,7 +346,11 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
                 ? royalEnfieldLogoWhite
                 : excellonsoftLogo);
   const moduleLabel =
-    activeLeaf === 'approval-studio'
+    activeLeaf?.startsWith('service-autopilot')
+      ? t('module.serviceAutopilot')
+      : activeLeaf === 'booking'
+      ? 'Vehicle'
+      : activeLeaf === 'approval-studio'
       ? t('module.approvalStudio')
       : activeLeaf === 'purchase-requisition' ||
         activeLeaf === 'part-purchase-requisition-1' ||
@@ -358,6 +369,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
         : t('module.workspace');
 
   function clearVoiceTimeout() {
+    if(voiceWakeTimeoutRef.current!==null){window.clearTimeout(voiceWakeTimeoutRef.current);voiceWakeTimeoutRef.current=null;}
     if (voiceTimeoutRef.current) {
       window.clearTimeout(voiceTimeoutRef.current);
       voiceTimeoutRef.current = null;
@@ -402,6 +414,8 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // The notification modal owns Escape and focus restoration while it is open.
+        if (notificationIsOpen) return;
         wakeListenerEnabledRef.current = false;
         setIsProfileMenuOpen(false);
         closeQuickActions();
@@ -411,7 +425,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
         setIsVoicePanelOpen(false);
         setVoiceInsight(null);
         clearVoiceTimeout();
-        recognitionRef.current?.abort();
+        abortVoiceRecognition(recognitionRef);
       }
     };
 
@@ -422,13 +436,13 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
       window.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleEscape);
     };
-  }, [voiceState]);
+  }, [voiceState, notificationIsOpen]);
 
   useEffect(() => {
     return () => {
       wakeListenerEnabledRef.current = false;
       clearVoiceTimeout();
-      recognitionRef.current?.abort();
+      abortVoiceRecognition(recognitionRef);
     };
   }, []);
 
@@ -492,6 +506,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
   };
 
   const startVoiceRecognition = (mode: VoiceMode = 'direct') => {
+    if(currentVoiceOwner())return;
     const Recognition = getSpeechRecognitionConstructor();
 
     if (!Recognition) {
@@ -507,16 +522,21 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
 
     clearVoiceTimeout();
 
-    recognitionRef.current?.abort();
+    abortVoiceRecognition(recognitionRef);
     voiceModeRef.current = mode;
     voiceCommandHandledRef.current = false;
     const recognition = new Recognition();
     recognitionRef.current = recognition;
+    let markEnded = () => {};
+    const ended = { promise: new Promise<void>((resolve) => { markEnded = resolve; }), done: () => markEnded() };
+    recognitionEndedRef.current = ended;
+    const finishRecognition = () => { ended.done(); if (recognitionEndedRef.current === ended) recognitionEndedRef.current = null; };
     recognition.continuous = mode === 'wake';
     recognition.interimResults = true;
     recognition.lang = 'en-US';
 
     recognition.onstart = () => {
+      if(!isCurrentVoiceRecognition(recognitionRef.current,recognition))return;
       setIsGlobalSearchOpen(false);
       setVoiceState('listening');
       setVoiceTranscript(mode === 'command' ? 'Hi' : '');
@@ -538,6 +558,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     };
 
     recognition.onresult = (event) => {
+      if(!isCurrentVoiceRecognition(recognitionRef.current,recognition))return;
       const transcript = getTranscriptFromResults(event.results);
       const currentMode = voiceModeRef.current;
 
@@ -585,7 +606,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
           voiceTimeoutRef.current = window.setTimeout(() => {
             setVoiceState((current) => (current === 'listening' ? 'error' : current));
             setVoiceMessage('I did not hear a command after “Hi”. Please try again.');
-            recognitionRef.current?.abort();
+            abortVoiceRecognition(recognitionRef);
           }, 9000);
         }, 180);
         return;
@@ -601,6 +622,9 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     };
 
     recognition.onerror = (event) => {
+      finishRecognition();
+      if(!isCurrentVoiceRecognition(recognitionRef.current,recognition))return;
+      if(event.error==='aborted'){setVoiceState('idle');return;}
       const permissionDenied = event.error === 'not-allowed' || event.error === 'service-not-allowed';
       if (permissionDenied || event.error === 'audio-capture') {
         wakeListenerEnabledRef.current = false;
@@ -618,16 +642,19 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     };
 
     recognition.onend = () => {
+      finishRecognition();
+      if(!isCurrentVoiceRecognition(recognitionRef.current,recognition))return;
       recognitionRef.current = null;
       setVoiceState((current) => (current === 'listening' ? 'idle' : current));
 
       const shouldResumeWakeListening =
-        voiceModeRef.current === 'wake' && wakeListenerEnabledRef.current && !voiceCommandHandledRef.current;
+        !currentVoiceOwner() && voiceModeRef.current === 'wake' && wakeListenerEnabledRef.current && !voiceCommandHandledRef.current;
 
       if (shouldResumeWakeListening) {
-        window.setTimeout(() => {
+        voiceWakeTimeoutRef.current=window.setTimeout(() => {
+          voiceWakeTimeoutRef.current=null;
           if (
-            wakeListenerEnabledRef.current &&
+            !currentVoiceOwner() && wakeListenerEnabledRef.current &&
             !recognitionRef.current &&
             voiceStateRef.current !== 'processing' &&
             voiceStateRef.current !== 'unsupported'
@@ -641,6 +668,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     try {
       recognition.start();
     } catch {
+      finishRecognition();
       setVoiceState('error');
       setVoiceMessage('Voice recognition is already active. Please wait a moment and try again.');
       setIsVoicePanelOpen(true);
@@ -651,13 +679,31 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     startVoiceRecognitionRef.current = startVoiceRecognition;
   });
 
+  // The assistant microphone waits for the wake listener to release the device (bounded in acquireVoiceInputAsync).
+  useEffect(()=>registerVoiceYield(()=>recognitionEndedRef.current?.promise??Promise.resolve()),[]);
+
+  useEffect(()=>{
+    let resume=false;
+    return subscribeVoiceOwner(owner=>{
+      if(owner){
+        resume=resume||wakeListenerEnabledRef.current;
+        clearVoiceTimeout();abortVoiceRecognition(recognitionRef);recognitionRef.current=null;
+        setVoiceState('idle');voiceStateRef.current='idle';setIsVoicePanelOpen(false);
+      }else if(resume){
+        resume=false;
+        voiceWakeTimeoutRef.current=window.setTimeout(()=>{voiceWakeTimeoutRef.current=null;if(!currentVoiceOwner()&&!recognitionRef.current&&wakeListenerEnabledRef.current)startVoiceRecognitionRef.current('wake');},180);
+      }
+    });
+  },[]);
+
+
   useEffect(() => {
     let isCancelled = false;
     let microphonePermission: PermissionStatus | null = null;
 
     const startWakeListeningIfAllowed = () => {
       if (
-        isCancelled ||
+        isCancelled || currentVoiceOwner() !== null ||
         microphonePermission?.state !== 'granted' ||
         recognitionRef.current ||
         voiceStateRef.current === 'listening'
@@ -705,7 +751,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
     }
 
     if (isWakeListening) {
-      recognitionRef.current?.abort();
+      abortVoiceRecognition(recognitionRef);
     }
 
     clearVoiceTimeout();
@@ -991,7 +1037,7 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
                   className="app-topbar__voice-close"
                   onClick={() => {
                     wakeListenerEnabledRef.current = false;
-                    recognitionRef.current?.abort();
+                    abortVoiceRecognition(recognitionRef);
                     clearVoiceTimeout();
                     setIsVoicePanelOpen(false);
                     setVoiceState('idle');
@@ -1193,14 +1239,30 @@ const AppTopHeader: React.FC<TopHeaderProps> = ({
         <button
           type="button"
           className="app-topbar__icon-button app-topbar__notification-button"
-          aria-label={t('header.notifications')}
+          aria-label={notificationCount === null ? t('notifications.unknownCount') : t('notifications.bellLabel', { count: notificationCount })}
+          aria-haspopup="dialog"
+          aria-expanded={notificationIsOpen}
+          onClick={() => {
+            setIsProfileMenuOpen(false);
+            setIsQuickActionsOpen(false);
+            setIsHelpActionsOpen(false);
+            setIsHelpDrawerOpen(false);
+            setIsSettingsOpen(false);
+            setIsGlobalSearchOpen(false);
+            setIsVoicePanelOpen(false);
+            setVoiceInsight(null);
+            wakeListenerEnabledRef.current = false;
+            clearVoiceTimeout();
+            abortVoiceRecognition(recognitionRef);
+            notifications?.show();
+          }}
         >
           <span className="app-topbar__notification-icon" aria-hidden="true">
             <Bell size={18} className="app-topbar__icon" />
           </span>
-          {notificationCount > 0 && (
+          {notificationCount !== null && notificationCount > 0 && (
             <span className="app-topbar__notification-badge" aria-hidden="true">
-              <span className="app-topbar__notification-badge-count">{notificationCount}</span>
+              <span className="app-topbar__notification-badge-count">{notificationCount > 99 ? '99+' : notificationCount}</span>
             </span>
           )}
         </button>
